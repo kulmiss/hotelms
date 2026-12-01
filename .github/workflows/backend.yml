@@ -74,6 +74,8 @@ jobs:
       - name: Migrations go back and forward (rollback plan)
         run: |
           php artisan migrate --force
+          php artisan migrate:reset --force
+          php artisan migrate --force
           php artisan migrate:rollback --step=1 --force
           php artisan migrate --force
           php artisan migrate:status | tail -3
