@@ -33,7 +33,7 @@ class BookingPageController extends Controller
         PublicLocale::apply($request, $page['language']);
         // "See prices": dates and room only (never personal data in a link).
         $quote = $request->has('check_in') ? $this->pages->quote($hotel, $request->query('room_type_id'), $request->query('check_in'), $request->query('check_out')) : null;
-        $old = $quote ? ['check_in' => $request->query('check_in'), 'check_out' => $request->query('check_out'), 'room_type_id' => $request->query('room_type_id')] : [];
+        $old = $quote ? array_filter($request->only(['check_in', 'check_out', 'room_type_id']), 'is_string') : [];
 
         return $this->render($slug, $page, $request->query('sent') === '1', $request->has('check_in') && ! $quote ? ['quote' => __('Choose an arrival from today and a departure after it.')] : [], $old, 200, $quote);
     }
@@ -44,7 +44,7 @@ class BookingPageController extends Controller
         $page = $this->pages->page($hotel);
         $lang = PublicLocale::apply($request, $page['language']);
         $done = "/h/{$slug}?sent=1&lang={$lang}";
-        $old = $request->only(['branch_id', 'room_type_id', 'check_in', 'check_out', 'adults', 'children', 'name', 'phone', 'email', 'note', 'feedback_consent']);
+        $old = array_filter($request->only(['branch_id', 'room_type_id', 'check_in', 'check_out', 'adults', 'children', 'name', 'phone', 'email', 'note', 'feedback_consent']), 'is_string'); // only texts go back into the form
 
         if (filled($request->input('website'))) {
             return redirect($done, 303); // a bot: the normal answer, nothing saved
@@ -54,7 +54,7 @@ class BookingPageController extends Controller
             return $this->render($slug, $page, false, ['form' => __('Too many requests from this network. Please call the hotel.')], $old, 429);
         }
         try {
-            $age = now()->timestamp - (int) Crypt::decryptString((string) $request->input('form_token'));
+            $age = now()->timestamp - (int) Crypt::decryptString(is_string($t = $request->input('form_token')) ? $t : '');
         } catch (DecryptException) {
             $age = -1;
         }
@@ -75,8 +75,8 @@ class BookingPageController extends Controller
             'feedback_consent' => ['nullable', 'in:1'],
         ], ['phone.regex' => __('Write the phone number with digits, e.g. +251 911 234 567.'), 'check_in.after_or_equal' => __('Choose today or a later day.')]);
         $v->after(function ($v) use ($request) {
-            $in = strtotime((string) $request->input('check_in'));
-            $out = strtotime((string) $request->input('check_out'));
+            $in = is_string($i = $request->input('check_in')) ? strtotime($i) : false;
+            $out = is_string($o = $request->input('check_out')) ? strtotime($o) : false;
             if ($in && $out && ($out - $in) / 86400 > BookingPage::MAX_NIGHTS) {
                 $v->errors()->add('check_out', __('For more than :n nights, please call the hotel.', ['n' => BookingPage::MAX_NIGHTS]));
             }

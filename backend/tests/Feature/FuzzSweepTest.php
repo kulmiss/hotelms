@@ -33,7 +33,54 @@ class FuzzSweepTest extends TestCase
         'group', 'report_key', 'chart_type', 'frequency', 'time', 'subject', 'body', 'message', 'title', 'key', 'level', 'target_id',
         'max_discount_percent', 'deposit_value', 'night_cutoff', 'clock_in', 'clock_out', 'session', 'period', 'month', 'note', 'rows',
         'number', 'floor', 'nightly_price', 'base_capacity', 'max_capacity', 'rate', 'is_inclusive', 'confirm_overpay', 'walk_in',
+        // Smart pricing, calendar links, guest messages, feedback, room cards (Dec 2026).
+        'url', 'min_nights', 'days_before', 'min_stay', 'price_override', 'starts_on', 'ends_on', 'language', 'channel', 'kind', 'provider',
+        'sender', 'token', 'identifier', 'reply', 'feedback_consent', 'messages_opt_out', 'is_active', 'menu_url', 'wifi_name', 'wifi_password',
+        'breakfast', 'whatsapp', 'low', 'method', 'data', 'page', 'limit',
     ];
+
+    /** Query values people (or bots) can put in any link. */
+    private const QUERY = [
+        'q', 'from', 'to', 'date', 'branch_id', 'room_id', 'room_type_id', 'guest_type_id', 'status', 'type', 'per_page', 'page', 'sort', 'format',
+        'id', 'reservation_id', 'user_id', 'stayed_from', 'stayed_to', 'month', 'period', 'group', 'report_key', 'measures', 'filters', 'low',
+        'search', 'all', 'mine', 'unpaid', 'expiring', 'missing', 'inactive', 'closed', 'short', 'blacklisted', 'no_show', 'lang', 'limit', 'preview',
+    ];
+
+    public function test_odd_links_never_cause_a_server_error(): void
+    {
+        $this->seed(PlatformSeeder::class);
+        $hotel = app(DemoHotel::class)->reset();
+        $admin = User::where('hotel_id', $hotel->id)->whereHas('role', fn ($q) => $q->withoutGlobalScope('hotel')->where('key', 'hotel_admin'))->firstOrFail();
+        $id = fn (string $table) => (string) (DB::table($table)->where('hotel_id', $hotel->id)->orderByDesc('id')->value('id') ?? 1);
+        $ids = ['reservations' => $id('reservations'), 'guests' => $id('guests'), 'invoices' => $id('invoices'), 'payments' => $id('payments'),
+            'roles' => $id('roles'), 'staff' => $id('users'), 'rooms' => $id('rooms'), 'branches' => $id('branches'), 'sessions' => $id('cashier_sessions')];
+        $queries = [
+            'lists' => http_build_query(array_fill_keys(self::QUERY, ['x', ['y']])),
+            'bad dates' => http_build_query(array_fill_keys(self::QUERY, '9999-99-99')),
+            'huge' => http_build_query(array_fill_keys(self::QUERY, '99999999999999999999')),
+            'negative' => http_build_query(array_fill_keys(self::QUERY, '-1')),
+        ];
+        $routes = collect(Router::getRoutes()->getRoutes())
+            ->filter(fn (Route $r) => str_starts_with($r->uri(), 'api/v1/') && in_array('GET', $r->methods(), true))
+            ->reject(fn (Route $r) => preg_match('#^api/v1/(admin|demo/|impersonation|settings/export)#', $r->uri()));
+
+        $errors = [];
+        foreach ($routes as $route) {
+            $uri = '/'.preg_replace_callback('#([a-z\-]+)/\{([a-zA-Z]+)\}#', fn ($m) => $m[1].'/'.($ids[$m[1]] ?? '1'), $route->uri());
+            $uri = preg_replace('#\{[a-zA-Z]+\}#', '1', $uri);
+            foreach ($queries as $kind => $query) {
+                $res = $this->actingAs($admin)->getJson($uri.'?'.$query);
+                if ($res->getStatusCode() >= 500) {
+                    $errors[] = "GET {$uri} ({$kind}): ".mb_substr((string) ($res->json('message') ?? ''), 0, 160);
+                }
+                app(TenantContext::class)->set(null);
+                app('cache')->flush(); // limits
+            }
+        }
+
+        $this->assertGreaterThan(80, count($routes));
+        $this->assertSame([], $errors, implode("\n", $errors));
+    }
 
     public function test_broken_data_never_causes_a_server_error(): void
     {

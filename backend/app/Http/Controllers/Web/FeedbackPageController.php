@@ -42,7 +42,7 @@ class FeedbackPageController extends Controller
         if ($f->submitted_at || $f->expires_at->isPast()) {
             return redirect("/f/{$secret}?sent=1&lang={$lang}", 303); // one answer per stay: nothing is changed
         }
-        $old = $request->only([...GuestFeedback::RATINGS, 'comment', 'public_ok']);
+        $old = array_filter($request->only([...GuestFeedback::RATINGS, 'comment', 'public_ok']), 'is_string'); // only texts go back into the form
         $key = GuestThrottleKey::for('feedback', $request);
         if (RateLimiter::tooManyAttempts($key, 20)) {
             return $this->render($hotel, $f, $secret, false, ['form' => __('Too many tries from this network. Please try again later.')], $old, 429);

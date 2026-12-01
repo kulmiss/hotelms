@@ -115,17 +115,27 @@ class BookingPage
         return ['count' => (clone $all)->count(), 'average' => ($a = (clone $all)->avg('overall')) !== null ? round((float) $a, 1) : null, 'items' => $items];
     }
 
+    /** A real calendar day written as YYYY-MM-DD (from a link anyone can change), or null. */
+    private static function day(mixed $value): ?Carbon
+    {
+        if (! is_string($value) || ! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m) || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            return null;
+        }
+
+        return Carbon::createFromFormat('!Y-m-d', $value);
+    }
+
     /**
      * The price night by night for a guest who checks dates (no personal data in the link), or null when the
      * dates are not usable. @return array{type: string, currency: string, total: string, nights: list<array{date: string, amount: string, rule: ?string}>, min_stay: ?array{name: string, nights: int}}|null
      */
     public function quote(Hotel $hotel, mixed $typeId, mixed $checkIn, mixed $checkOut): ?array
     {
-        if (! is_string($checkIn) || ! is_string($checkOut) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkIn) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkOut)) {
+        $in = self::day($checkIn);
+        $out = self::day($checkOut);
+        if (! $in || ! $out) {
             return null;
         }
-        $in = Carbon::parse($checkIn)->startOfDay();
-        $out = Carbon::parse($checkOut)->startOfDay();
         $today = HotelClock::now($hotel)->startOfDay();
         if ($in->lt($today) || $out->lte($in) || $in->diffInDays($out) > self::MAX_NIGHTS || $in->gt($today->copy()->addYear())) {
             return null;
