@@ -12,6 +12,7 @@ use App\Support\Tenancy\TenantContext;
 use Database\Seeders\PlatformSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route as Router;
 use Illuminate\Testing\TestResponse;
@@ -57,8 +58,20 @@ class IsolationSweepTest extends TestCase
         $payment = DB::table('payments')->where('id', $this->ids['payments'])->first();
         $this->ids['payment_proofs'] = (string) DB::table('payment_proofs')->insertGetId(['hotel_id' => $h, 'payment_id' => $payment->id, 'path' => 'payment-proofs/x.jpg', 'mime' => 'image/jpeg', 'size' => 1, 'created_at' => now(), 'updated_at' => now()]);
 
+        // Newer tables (smart pricing, calendar links, guest messages, feedback): one row each, with a private text.
+        $res = DB::table('reservations')->where('id', $this->ids['reservations'])->first();
+        $this->ids['holidays'] = $id('holidays');
+        $this->ids['ical_feeds'] = (string) DB::table('ical_feeds')->insertGetId(['hotel_id' => $h, 'branch_id' => $res->branch_id, 'room_id' => $this->ids['rooms'], 'name' => 'VictimAirbnbFeed',
+            'url' => Crypt::encryptString('https://victim-secret.example/ical.ics'), 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->ids['guest_feedback'] = (string) DB::table('guest_feedback')->insertGetId(['hotel_id' => $h, 'reservation_id' => $res->id, 'guest_id' => $res->guest_id, 'branch_id' => $res->branch_id,
+            'token' => hash('sha256', 'victim-feedback'), 'secret' => Crypt::encryptString('victim-feedback'), 'overall' => 2, 'comment' => 'VictimPrivateComment', 'submitted_at' => now(),
+            'expires_at' => now()->addDays(30), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('guest_messages')->insert(['hotel_id' => $h, 'reservation_id' => $res->id, 'guest_id' => $res->guest_id, 'key' => 'welcome', 'channel' => 'sms', 'language' => 'en',
+            'to' => '+251911999123', 'status' => 'sent', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('message_templates')->insert(['hotel_id' => $h, 'key' => 'welcome', 'language' => 'en', 'subject' => 'VictimTemplateSubject', 'body' => 'VictimTemplateBody', 'created_at' => now(), 'updated_at' => now()]);
+
         $this->markers = array_values(array_filter(array_merge(
-            [$this->victim->name, 'hotelms.demo'],
+            [$this->victim->name, 'hotelms.demo', 'VictimAirbnbFeed', 'victim-secret.example', 'VictimPrivateComment', '+251911999123', 'VictimTemplateSubject', 'VictimTemplateBody'],
             DB::table('reservations')->where('hotel_id', $h)->latest('id')->limit(40)->pluck('code')->all(),
             DB::table('invoices')->where('hotel_id', $h)->latest('id')->limit(40)->pluck('number')->all(),
             DB::table('guests')->where('hotel_id', $h)->latest('id')->limit(40)->pluck('phone')->all(),
@@ -90,6 +103,7 @@ class IsolationSweepTest extends TestCase
             'taxes' => 'taxes', 'payment-methods' => 'payment_methods', 'charge-types' => 'charge_types', 'guest-types' => 'guest_types', 'rate-rules' => 'rate_rules',
             'cancellation-policies' => 'cancellation_policies', 'currencies' => 'hotel_currencies', 'tasks' => 'housekeeping_tasks', 'sessions' => 'cashier_sessions',
             'shifts' => 'shifts', 'roster' => 'shift_assignments', 'report-schedules' => 'report_schedules', 'alert-rules' => 'alert_rules',
+            'holidays' => 'holidays', 'calendar-sync' => 'ical_feeds', 'feedback' => 'guest_feedback',
         ];
 
         return preg_replace_callback('#([a-z\-]+)/\{([a-zA-Z]+)\}#', function ($m) use ($tables) {
@@ -114,6 +128,15 @@ class IsolationSweepTest extends TestCase
     public function test_another_hotel_can_never_read_or_change_this_hotels_data(): void
     {
         $before = DB::table('reservations')->where('hotel_id', $this->victim->id)->orderBy('id')->get(['id', 'status', 'updated_at'])->toJson();
+        $snapshot = fn () => json_encode([
+            DB::table('holidays')->where('hotel_id', $this->victim->id)->orderBy('id')->get()->all(),
+            DB::table('ical_feeds')->where('hotel_id', $this->victim->id)->orderBy('id')->get(['id', 'name', 'is_active', 'last_synced_at', 'updated_at'])->all(),
+            DB::table('guest_feedback')->where('hotel_id', $this->victim->id)->orderBy('id')->get(['id', 'reply', 'updated_at'])->all(),
+            DB::table('message_templates')->where('hotel_id', $this->victim->id)->orderBy('id')->get()->all(),
+            DB::table('guest_messages')->where('hotel_id', $this->victim->id)->count(),
+            DB::table('rooms')->where('hotel_id', $this->victim->id)->orderBy('id')->get(['id', 'ical_token'])->all(),
+        ]);
+        $newer = $snapshot();
         $problems = [];
         $tried = 0;
         $query = '?branch_id='.$this->ids['branches'].'&from='.now()->subDays(30)->toDateString().'&to='.now()->toDateString().'&q=a&room_id='.$this->ids['rooms'].'&id='.$this->ids['reservations'];
@@ -139,6 +162,7 @@ class IsolationSweepTest extends TestCase
         // Nothing of the hotel was changed by the other hotel.
         $this->assertSame($before, DB::table('reservations')->where('hotel_id', $this->victim->id)->orderBy('id')->get(['id', 'status', 'updated_at'])->toJson());
         $this->assertSame(0, DB::table('reservations')->where('hotel_id', $this->victim->id)->where('created_by', $this->attacker->id)->count());
+        $this->assertSame($newer, $snapshot(), 'holidays, calendar links, feedback or message texts of the hotel were changed');
         $this->assertSame(0, DB::table('activity_logs')->where('hotel_id', $this->victim->id)->where('user_id', $this->attacker->id)->count());
     }
 
