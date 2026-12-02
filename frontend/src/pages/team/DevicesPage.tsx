@@ -27,7 +27,7 @@ export function DevicesPage() {
               <th className="px-4 py-2 font-medium">{t('devices.device')}</th>
               <th className="px-4 py-2 font-medium">{t('devices.lastSeen')}</th>
               <th className="px-4 py-2 font-medium">{t('devices.status')}</th>
-              <th className="px-4 py-2"><span className="sr-only">{t('common.actions')}</span></th>
+              <th className="relative px-4 py-2"><span className="sr-only">{t('common.actions')}</span></th>
             </tr>
           </thead>
           <tbody>

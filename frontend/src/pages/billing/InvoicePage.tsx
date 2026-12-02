@@ -92,7 +92,7 @@ export function InvoicePage() {
                   <th className="px-4 h-10 font-medium">{t('billing.description')}</th>
                   <th className="px-4 h-10 text-right font-medium">{t('billing.qty')}</th>
                   <th className="px-4 h-10 text-right font-medium">{t('billing.amount')}</th>
-                  <th className="w-12 px-2 h-10"><span className="sr-only">{t('common.actions')}</span></th>
+                  <th className="relative w-12 px-2 h-10"><span className="sr-only">{t('common.actions')}</span></th>
                 </tr>
               </thead>
               <tbody>

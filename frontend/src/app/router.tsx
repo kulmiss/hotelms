@@ -126,9 +126,17 @@ function HomeRedirect() {
 }
 
 /** Hotel screens: only for users whose role has the permission. */
-function RequirePermission({ permission }: { permission: string | string[] }) {
+function RequirePermission({ permission, standalone = false }: { permission: string | string[]; standalone?: boolean }) {
   const can = useCan()
-  return can(permission) ? <Outlet /> : <NoAccessPage />
+  if (can(permission)) return <Outlet />
+  // Full-screen pages (print, front desk, kiosk) have no app layout around them: give the message its own <main>.
+  return standalone ? (
+    <main>
+      <NoAccessPage />
+    </main>
+  ) : (
+    <NoAccessPage />
+  )
 }
 
 /** Only HotelMS team members may open /admin; a page with a team permission also needs it (same rule as the sidebar). */
@@ -159,23 +167,23 @@ export const routes = [
           { path: '/two-step', element: page(<TwoStepPage />) },
           { path: '/setup', element: page(<SetupPage />) },
           {
-            element: <RequirePermission permission="attendance.clock" />,
+            element: <RequirePermission permission="attendance.clock" standalone />,
             children: [{ path: '/kiosk', element: page(<KioskPage />) }],
           },
           {
-            element: <RequirePermission permission="invoices.print" />,
+            element: <RequirePermission permission="invoices.print" standalone />,
             children: [{ path: '/billing/:id/print', element: page(<InvoicePrintPage />) }],
           },
           {
-            element: <RequirePermission permission="settings.rooms" />,
+            element: <RequirePermission permission="settings.rooms" standalone />,
             children: [{ path: '/room-cards/print', element: page(<RoomCardsPrintPage />) }],
           },
           {
-            element: <RequirePermission permission="reservations.view" />,
+            element: <RequirePermission permission="reservations.view" standalone />,
             children: [{ path: '/reservations/:id/registration-card', element: page(<RegistrationCardPage />) }],
           },
           {
-            element: <RequirePermission permission="frontdesk.view" />,
+            element: <RequirePermission permission="frontdesk.view" standalone />,
             children: [{ path: '/front-desk', element: page(<FrontDeskModePage />) }],
           },
           {

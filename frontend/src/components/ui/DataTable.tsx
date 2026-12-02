@@ -213,7 +213,7 @@ export function DataTable<T>({
                 {shown.map((c) => {
                   const on = activeSort?.by === (sortable(c) ? sortKey(c) : '')
                   return (
-                    <th key={c.key} scope="col" aria-sort={on ? (activeSort!.dir === 'asc' ? 'ascending' : 'descending') : undefined} className={cn('h-10 px-2 align-middle font-medium whitespace-nowrap text-text first:ps-4 last:pe-4', c.align === 'right' && 'text-right', c.className)}>
+                    <th key={c.key} scope="col" aria-sort={on ? (activeSort!.dir === 'asc' ? 'ascending' : 'descending') : undefined} className={cn('relative h-10 px-2 align-middle font-medium whitespace-nowrap text-text first:ps-4 last:pe-4', c.align === 'right' && 'text-right', c.className)}>
                       {sortable(c) ? (
                         <button
                           type="button"

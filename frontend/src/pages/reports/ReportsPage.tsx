@@ -133,7 +133,7 @@ export function ReportsPage() {
           </ul>
         </nav>
         <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <h2 className="hidden text-lg font-semibold print:block">
+          <h2 className="sr-only text-lg font-semibold print:not-sr-only">
             {t(`reports.names.${key}`)} · {date(f.from)} – {date(f.to)}
           </h2>
           {!OWN_FILTERS.includes(key) && <Filters f={f} setF={setF} branches={branches} />}
