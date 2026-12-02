@@ -413,7 +413,7 @@ function TodayList({ rows, kind, loading }: { rows: TodayRow[]; kind: Exclude<Ta
               <th className="px-4 h-10 font-medium">{kind === 'arrivals' ? t('reservations.form.checkIn') : t('reservations.form.checkOut')}</th>
               <th className="px-4 h-10 font-medium">{t('reservations.status')}</th>
               <th className="px-4 h-10 text-right font-medium">{t('reservations.balance')}</th>
-              <th className="px-4 h-10" />
+              <th className="px-4 h-10"><span className="sr-only">{t('common.actions')}</span></th>
             </tr>
           </thead>
           <tbody>

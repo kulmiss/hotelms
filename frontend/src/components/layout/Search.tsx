@@ -51,7 +51,6 @@ export function Search({ className }: { className?: string }) {
     <>
       <Button
         variant="outline"
-        aria-label={placeholder}
         aria-keyshortcuts="Control+K Meta+K"
         aria-haspopup="dialog"
         onClick={show}

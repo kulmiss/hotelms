@@ -227,7 +227,8 @@ export function DataTable<T>({
                           {on ? activeSort!.dir === 'asc' ? <ArrowUp aria-hidden className="size-4" /> : <ArrowDown aria-hidden className="size-4" /> : <ChevronsUpDown aria-hidden className="size-4 text-muted" />}
                         </button>
                       ) : (
-                        c.label
+                        // An empty heading (a buttons column) is still named for screen readers.
+                        c.label || <span className="sr-only">{t('common.actions')}</span>
                       )}
                     </th>
                   )

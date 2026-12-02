@@ -34,7 +34,7 @@ export function RegistrationCardPage() {
   const nights = r.stay_type === 'nightly'
 
   return (
-    <div className="min-h-full bg-sunken py-6 print:bg-white print:py-0">
+    <main className="min-h-full bg-sunken py-6 print:bg-white print:py-0">
       <div className="mx-auto mb-4 flex max-w-[210mm] justify-end px-4 print:hidden">
         <Button onClick={() => window.print()}>
           <PrinterIcon aria-hidden className="size-4" />
@@ -45,7 +45,7 @@ export function RegistrationCardPage() {
         <header className="flex items-start justify-between gap-4 border-b border-black/20 pb-3">
           <PrintHotelBlock h={h} />
           <div className="flex flex-col text-right">
-            <strong className="text-[16px]">{t('regCard.title')}</strong>
+            <h1 className="text-[16px] font-bold">{t('regCard.title')}</h1>
             <span>{r.code}</span>
             <span>{r.branch?.name}</span>
           </div>
@@ -93,6 +93,6 @@ export function RegistrationCardPage() {
         </div>
         {h.footer && <p className="mt-8 text-center text-[11px] text-black/60">{h.footer}</p>}
       </article>
-    </div>
+    </main>
   )
 }

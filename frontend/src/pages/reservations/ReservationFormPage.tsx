@@ -55,6 +55,7 @@ export function ReservationFormPage() {
   if (r && r.status !== 'pending' && r.status !== 'confirmed') {
     return (
       <div className="mx-auto flex w-full max-w-md flex-col gap-3 py-10">
+        <h1 className="sr-only">{t('reservations.editTitle', { code: r.code })}</h1>
         <Alert tone="info">{t('reservations.form.notEditable')}</Alert>
         <Link to={`/reservations/${r.id}`} className="flex min-h-touch items-center px-1 font-medium text-accent-text underline">
           {t('reservations.form.backToBooking')}

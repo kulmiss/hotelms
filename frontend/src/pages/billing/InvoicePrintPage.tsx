@@ -30,7 +30,7 @@ export function InvoicePrintPage() {
   const small = paper === 'receipt'
 
   return (
-    <div className="min-h-full bg-sunken py-6 print:bg-white print:py-0">
+    <main className="min-h-full bg-sunken py-6 print:bg-white print:py-0">
       <div className="mx-auto mb-4 flex max-w-[210mm] items-center justify-between gap-3 px-4 print:hidden">
         <div className="flex gap-1.5">
           {(['a4', 'receipt'] as const).map((p) => (
@@ -69,7 +69,7 @@ export function InvoicePrintPage() {
             </div>
           </div>
           <div className={cn('flex flex-col', !small && 'text-right')}>
-            <strong className="text-[16px]">{inv.status === 'void' ? t('billing.printVoid') : t('billing.printTitle')}</strong>
+            <h1 className="text-[16px] font-bold">{inv.status === 'void' ? t('billing.printVoid') : t('billing.printTitle')}</h1>
             <span>{inv.number}</span>
             <span>{printDate(localDate(inv.issued_at))}</span>
           </div>
@@ -138,7 +138,7 @@ export function InvoicePrintPage() {
           </div>
         )}
       </article>
-    </div>
+    </main>
   )
 }
 

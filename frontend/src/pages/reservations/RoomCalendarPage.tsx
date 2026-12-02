@@ -97,7 +97,7 @@ export function RoomCalendarPage() {
                       {arriving && '→ '}
                       {night.guest ?? night.code}
                     </span>
-                    {arriving && <span className="font-normal opacity-80">{t('roomCal.arrives', { time: localTime(night.check_in_at) })}</span>}
+                    {arriving && <span className="font-normal">{t('roomCal.arrives', { time: localTime(night.check_in_at) })}</span>}
                   </Link>
                 ) : (
                   <span className="mt-auto text-xs text-muted">{t('roomCal.free')}</span>

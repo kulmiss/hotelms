@@ -294,7 +294,7 @@ export function AuditReport({ f }: { f: ReportFilters }) {
               <th className="px-4 h-10 text-right font-medium">{t('insights.voids')}</th>
               <th className="px-4 h-10 text-right font-medium">{t('insights.refunds')}</th>
               <th className="px-4 h-10 text-right font-medium">{t('insights.cashDiff')}</th>
-              <th className="px-4 h-10" />
+              <th className="px-4 h-10"><span className="sr-only">{t('common.actions')}</span></th>
             </tr>
           </thead>
           <tbody>

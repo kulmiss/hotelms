@@ -38,7 +38,7 @@ export function RoomCardsPrintPage() {
   const nothing = !d.wifi && !d.menu_url && !d.whatsapp
 
   return (
-    <div className="min-h-full bg-sunken py-6 print:bg-white print:py-0">
+    <main className="min-h-full bg-sunken py-6 print:bg-white print:py-0">
       <div className="mx-auto mb-4 flex max-w-[210mm] flex-wrap items-center justify-between gap-3 px-4 print:hidden">
         <div className="flex flex-col gap-1">
           <h1 className="text-lg font-semibold">{t('roomCards.title')}</h1>
@@ -113,6 +113,6 @@ export function RoomCardsPrintPage() {
           </article>
         ))}
       </div>
-    </div>
+    </main>
   )
 }

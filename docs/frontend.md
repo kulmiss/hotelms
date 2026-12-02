@@ -104,6 +104,10 @@ with a message and forms keep what was typed. The copy belongs to the signed-in 
 4. UI: kit components and colour tokens only; `min-h-touch` targets; light and dark.
 5. A test in `test/` for any rule on the screen.
 6. If staff use it: a topic in the staff guide (`lib/guides.ts` + `en.guide.json`).
+7. Accessibility (axe must find nothing): one `<h1>` per page (`PageHeader`, or `sr-only` on a notice-only page); print pages are a `<main>`;
+   a button's spoken name starts with the words on it (no `aria-label` that drops them); a buttons-only table column gets an
+   `sr-only` "Actions" heading (`DataTable` does it); a link inside a sentence is underlined; no `opacity-*` on coloured text;
+   tabs: put the content in `<TabPanel>` (only then the tab points at it); two-column grids start with `grid-cols-1`.
 
 ## Commands
 
