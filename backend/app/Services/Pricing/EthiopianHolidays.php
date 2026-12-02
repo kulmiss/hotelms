@@ -59,7 +59,7 @@ class EthiopianHolidays
         $fasika = self::fasika($year);
         $list = [
             ['key' => 'genna', 'date' => sprintf('%d-01-07', $year), 'kind' => 'fixed'],
-            ['key' => 'timket', 'date' => sprintf('%d-01-19', $year), 'kind' => 'fixed'],
+            ['key' => 'timket', 'date' => $ec(5, 11), 'kind' => 'fixed'], // Tir 11: 19 January, 20 January in a leap year
             ['key' => 'adwa', 'date' => $ec(6, 23), 'kind' => 'fixed'], // Yekatit 23
             ['key' => 'siklet', 'date' => $fasika->copy()->subDays(2)->toDateString(), 'kind' => 'calculated'],
             ['key' => 'fasika', 'date' => $fasika->toDateString(), 'kind' => 'calculated'],

@@ -141,6 +141,11 @@ class SmartPricingTest extends TestCase
         $year = collect(EthiopianHolidays::year(2027))->keyBy('key');
         $this->assertSame(['2027-03-02', '2027-05-05', '2027-05-28', '2027-09-12', '2027-09-28', '2027-04-30'], [$year['adwa']['date'], $year['patriots']['date'], $year['derg']['date'], $year['enkutatash']['date'], $year['meskel']['date'], $year['siklet']['date']]);
         $this->assertSame('ገና', EthiopianHolidays::upcoming('am', Carbon::parse('2026-11-14'))[0]['name']);
+        // Timket is Tir 11: 19 January, but 20 January in a Gregorian leap year (2024, 2028). Genna stays 7 January.
+        foreach ([2024 => ['2024-01-07', '2024-01-20'], 2027 => ['2027-01-07', '2027-01-19'], 2028 => ['2028-01-07', '2028-01-20'], 2029 => ['2029-01-07', '2029-01-19']] as $y => [$genna, $timket]) {
+            $list = collect(EthiopianHolidays::year($y))->keyBy('key');
+            $this->assertSame([$genna, $timket], [$list['genna']['date'], $list['timket']['date']], "year {$y}");
+        }
     }
 
     public function test_minimum_stay_in_a_season(): void
