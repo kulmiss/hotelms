@@ -124,7 +124,7 @@ export function StaffAndDevices({ hotelId }: { hotelId: number }) {
   if (!o.data) return <Alert>{errorOf(o.error)}</Alert>
   const { staff, devices } = o.data.data
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Card className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">{t('hotelTabs.staff', { count: staff.length })}</h2>
         <ul className="flex flex-col divide-y divide-border text-sm">
@@ -182,7 +182,7 @@ export function NotesAndAccess({ hotelId }: { hotelId: number }) {
   const owner = me.data?.platform?.role === 'owner'
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Card className="flex flex-col gap-3">
         <h2 className="text-sm font-semibold">{t('hotelTabs.notes')}</h2>
         <form
