@@ -133,7 +133,7 @@ export function ReportsPage() {
           </ul>
         </nav>
         <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <h2 className="hidden text-lg font-semibold print:block">
+          <h2 className="sr-only text-lg font-semibold print:not-sr-only">
             {t(`reports.names.${key}`)} · {date(f.from)} – {date(f.to)}
           </h2>
           {!OWN_FILTERS.includes(key) && <Filters f={f} setF={setF} branches={branches} />}
@@ -298,7 +298,7 @@ function Performance({ f }: { f: ReportFilters }) {
         </div>
         {day && <Drilldown date={day} metric={metric === 'payments' ? 'payments' : 'room_nights'} branchId={f.branch_id} currency={c} />}
       </Card>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="overflow-x-auto p-0">
           <h3 className="px-4 pt-4 text-sm font-semibold">{t('reports.byRoomType')}</h3>
           <table className="mt-2 w-full text-left text-sm">
@@ -398,7 +398,7 @@ function Payments({ f }: { f: ReportFilters }) {
         <span className="text-sm text-muted">{t('reports.received')}</span>
         <span className="text-xl font-semibold tabular-nums">{money(d.total, d.currency)}</span>
       </Card>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="p-0">
           <h3 className="px-4 pt-4 text-sm font-semibold">{t('reports.byMethod')}</h3>
           <SimpleTable head={[t('reservations.method'), t('reports.count'), t('reservations.amount')]} rows={d.by_method.map((r) => [`${r.method} (${r.currency})`, r.count, money(r.amount, r.currency)])} />
@@ -484,7 +484,7 @@ function Guests({ f }: { f: ReportFilters }) {
           <span className="text-xl font-semibold">{d.repeat}</span>
         </Card>
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="p-0">
           <h3 className="px-4 pt-4 text-sm font-semibold">{t('reports.nationalities')}</h3>
           <SimpleTable head={[t('guests.nationality'), t('nav.guests')]} rows={d.nationalities.map((n) => [n.nationality, n.guests])} />

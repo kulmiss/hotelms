@@ -60,7 +60,7 @@ class Insights
         $tomorrow = Carbon::parse($date)->addDay()->toDateString();
         [$start, $end] = $this->between($date, $date);
         $res = fn () => DB::table('reservations')->where('hotel_id', $this->hotel->id)->whereIn('branch_id', $this->branchIds)->whereNull('deleted_at');
-        $items = fn () => DB::table('invoice_items as it')->join('invoices as inv', 'inv.id', '=', 'it.invoice_id')->where('inv.hotel_id', $this->hotel->id)->whereIn('inv.branch_id', $this->branchIds);
+        $items = fn () => DB::table('invoice_items as it')->join('invoices as inv', 'inv.id', '=', 'it.invoice_id')->where('it.hotel_id', $this->hotel->id)->where('inv.hotel_id', $this->hotel->id)->whereIn('inv.branch_id', $this->branchIds);
 
         $cashier = CashierSession::with(['user:id,name', 'balances'])->whereIn('branch_id', $this->branchIds)->whereBetween('opened_at', [$start, $end])->get()
             ->map(fn ($s) => ['user' => $s->user?->name, 'status' => $s->status, 'differences' => $s->balances->filter(fn ($b) => $b->difference !== null)->map(fn ($b) => ['currency' => $b->currency, 'difference' => (string) $b->difference])->values()]);
@@ -199,7 +199,7 @@ class Insights
     {
         [$start, $end] = $this->between($from, $to);
         $hotel = $this->hotel->id;
-        $items = fn () => DB::table('invoice_items as it')->join('invoices as inv', 'inv.id', '=', 'it.invoice_id')->where('inv.hotel_id', $hotel)->whereIn('inv.branch_id', $this->branchIds)->whereBetween('it.created_at', [$start, $end]);
+        $items = fn () => DB::table('invoice_items as it')->join('invoices as inv', 'inv.id', '=', 'it.invoice_id')->where('it.hotel_id', $hotel)->where('inv.hotel_id', $hotel)->whereIn('inv.branch_id', $this->branchIds)->whereBetween('it.created_at', [$start, $end]);
 
         $discounts = $items()->where('it.type', 'discount')->selectRaw('it.created_by as u, COUNT(*) as c, SUM(-it.amount) as s')->groupBy('it.created_by')->get()->keyBy('u');
         $bookingDiscounts = DB::table('reservations')->where('hotel_id', $hotel)->whereIn('branch_id', $this->branchIds)->whereBetween('created_at', [$start, $end])
@@ -272,7 +272,7 @@ class Insights
         $start = $useSession ? $session->opened_at : $today->copy()->startOfDay()->utc();
         $end = $useSession && $session->closed_at ? $session->closed_at : now();
         $res = fn () => DB::table('reservations')->where('hotel_id', $this->hotel->id);
-        $items = fn () => DB::table('invoice_items as it')->join('invoices as inv', 'inv.id', '=', 'it.invoice_id')->where('inv.hotel_id', $this->hotel->id)->whereBetween('it.created_at', [$start, $end]);
+        $items = fn () => DB::table('invoice_items as it')->join('invoices as inv', 'inv.id', '=', 'it.invoice_id')->where('it.hotel_id', $this->hotel->id)->where('inv.hotel_id', $this->hotel->id)->whereBetween('it.created_at', [$start, $end]);
 
         $payments = DB::table('payments as p')->join('payment_methods as m', 'm.id', '=', 'p.payment_method_id')->where('p.hotel_id', $this->hotel->id)
             ->where('p.received_by', $user->id)->whereBetween('p.paid_at', [$start, $end])
@@ -367,7 +367,7 @@ class Insights
             ->selectRaw('invoice_item_id, SUM(CASE WHEN is_inclusive = 0 THEN amount ELSE 0 END) as added, SUM(CASE WHEN is_inclusive = 1 THEN amount ELSE 0 END) as inside');
         $rows = DB::table('invoice_items as it')->join('invoices as inv', 'inv.id', '=', 'it.invoice_id')
             ->leftJoinSub($taxes, 'tx', 'tx.invoice_item_id', '=', 'it.id')
-            ->where('inv.hotel_id', $this->hotel->id)->whereIn('inv.branch_id', $this->branchIds)->where('inv.status', '!=', 'void')
+            ->where('it.hotel_id', $this->hotel->id)->where('inv.hotel_id', $this->hotel->id)->whereIn('inv.branch_id', $this->branchIds)->where('inv.status', '!=', 'void')
             ->whereBetween('it.service_date', [$from, $to])
             ->selectRaw('it.type, (it.amount + COALESCE(tx.added, 0)) >= 0 as positive, SUM(it.amount + COALESCE(tx.added, 0)) as gross, SUM(it.amount - COALESCE(tx.inside, 0)) as net, SUM(COALESCE(tx.added, 0) + COALESCE(tx.inside, 0)) as tax')
             ->groupBy('it.type', 'positive')->get();
@@ -415,7 +415,7 @@ class Insights
     {
         $lines = [];
         $items = DB::table('invoice_items as it')->join('invoices as inv', 'inv.id', '=', 'it.invoice_id')
-            ->where('inv.hotel_id', $this->hotel->id)->whereIn('inv.branch_id', $this->branchIds)->where('inv.status', '!=', 'void')
+            ->where('it.hotel_id', $this->hotel->id)->where('inv.hotel_id', $this->hotel->id)->whereIn('inv.branch_id', $this->branchIds)->where('inv.status', '!=', 'void')
             ->whereBetween('it.service_date', [$from, $to])->orderBy('it.service_date')->orderBy('it.id')
             ->get(['it.id', 'it.type', 'it.description', 'it.amount', 'it.service_date', 'inv.number']);
         $taxes = DB::table('invoice_item_taxes')->whereIn('invoice_item_id', $items->pluck('id'))->get()->groupBy('invoice_item_id');

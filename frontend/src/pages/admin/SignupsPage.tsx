@@ -31,7 +31,7 @@ export function SignupsPage() {
         items={STATUSES.map((k) => ({ key: k, label: `${t(`admin.signups.status.${k}`)}${counts[k] ? ` (${counts[k]})` : ''}` }))}
       />
       {q.data?.data.length === 0 && <p className="text-sm text-muted">{t('admin.signups.empty')}</p>}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {q.data?.data.map((s) => <SignupCard key={s.id} s={s} />)}
       </div>
     </div>

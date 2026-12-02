@@ -245,7 +245,7 @@ class Automation
 
     private function unusualDiscounts(Hotel $hotel, array $t): array
     {
-        $rows = DB::table('invoice_items as it')->join('invoices as inv', 'inv.id', '=', 'it.invoice_id')->where('inv.hotel_id', $hotel->id)
+        $rows = DB::table('invoice_items as it')->join('invoices as inv', 'inv.id', '=', 'it.invoice_id')->where('it.hotel_id', $hotel->id)->where('inv.hotel_id', $hotel->id)
             ->where('it.type', 'discount')->where('it.created_at', '>=', now()->subDays(7))->whereNotNull('it.created_by')
             ->selectRaw('it.created_by as u, SUM(-it.amount) as s')->groupBy('it.created_by')->pluck('s', 'u');
         if ($rows->count() < 2) {
