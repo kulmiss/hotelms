@@ -98,11 +98,12 @@ class GuestFeedbackTest extends TestCase
         $this->assertStringNotContainsString('<script', $page->getContent());
 
         $this->post($path, ['cleanliness' => 2])->assertStatus(422)->assertSee('Please choose the stars');
-        $this->post($path, ['overall' => 2, 'cleanliness' => 1, 'staff' => 4, 'comment' => 'The shower was cold.', 'public_ok' => '1'])->assertRedirect($path.'?sent=1&lang=en');
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.78'])->post($path, ['overall' => 2, 'cleanliness' => 1, 'staff' => 4, 'comment' => 'The shower was cold.', 'public_ok' => '1'])->assertRedirect($path.'?sent=1&lang=en');
         $this->get($path.'?sent=1')->assertSee('Thank you for your feedback!');
         $f = $this->inHotel(fn () => GuestFeedback::firstOrFail());
         $this->assertSame([2, 1, 4, null, 'The shower was cold.', true, $this->manager->id, $this->room->id], [$f->overall, $f->cleanliness, $f->staff, $f->comfort, $f->comment, $f->public_ok, $f->checked_in_by, $f->room_id]);
         $this->assertTrue(AppNotification::where('user_id', $this->manager->id)->where('source', 'low_rating')->where('title', 'like', 'Low rating: 2 of 5%')->exists());
+        $this->assertSame([], $this->whereStored('203.0.113.78'), 'the guest\'s network address was saved');
 
         // Never a second answer, never changed.
         $this->post($path, ['overall' => 5, 'comment' => 'Great'])->assertRedirect($path.'?sent=1&lang=en');

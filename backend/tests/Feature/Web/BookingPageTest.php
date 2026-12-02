@@ -78,7 +78,7 @@ class BookingPageTest extends TestCase
         $slug = $this->turnOn();
         $receptionist = User::factory()->withRole($this->hotel, 'receptionist')->create();
         $receptionist->branches()->attach($this->branch);
-        $this->post("/h/{$slug}", $this->body())->assertRedirect("/h/{$slug}?sent=1&lang=en");
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.77'])->post("/h/{$slug}", $this->body())->assertRedirect("/h/{$slug}?sent=1&lang=en");
         $this->get("/h/{$slug}?sent=1")->assertSee('Your request was sent.');
 
         $req = BookingRequest::withoutGlobalScope('hotel')->firstOrFail();
@@ -87,6 +87,7 @@ class BookingPageTest extends TestCase
         $this->assertFalse(Schema::hasColumn('booking_requests', 'ip'));
         $this->assertStringNotContainsString('127.0.0.1', json_encode(DB::table('booking_requests')->first()));
         $this->assertTrue(AppNotification::where('user_id', $receptionist->id)->where('source', 'booking_request')->exists());
+        $this->assertSame([], $this->whereStored('203.0.113.77'), 'the guest\'s network address was saved');
 
         $this->actingAs($receptionist)->getJson('/api/v1/booking-requests')->assertOk()->assertJsonPath('data.0.name', 'Abebe Kebede')->assertJsonPath('new', 1);
         $this->postJson("/api/v1/booking-requests/{$req->id}/decline")->assertOk()->assertJsonPath('data.status', 'declined');

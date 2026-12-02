@@ -4,6 +4,7 @@ namespace Tests;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\DB;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -30,5 +31,19 @@ abstract class TestCase extends BaseTestCase
         $this->flushSession();
 
         return parent::actingAs($user, $guard ?? 'web');
+    }
+
+    /** The tables (and columns) where this text is stored anywhere in the database. @return list<string> */
+    protected function whereStored(string $text): array
+    {
+        $found = [];
+        $columns = DB::select("SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND DATA_TYPE IN ('varchar','char','text','mediumtext','longtext','json','varbinary')");
+        foreach ($columns as $col) {
+            if (DB::table($col->t)->where($col->c, 'like', '%'.$text.'%')->exists()) {
+                $found[] = "{$col->t}.{$col->c}";
+            }
+        }
+
+        return $found;
     }
 }

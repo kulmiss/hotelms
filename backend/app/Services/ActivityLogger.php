@@ -32,8 +32,19 @@ class ActivityLogger
             'subject_id' => $subject?->getKey(),
             'description' => $description,
             'properties' => $properties ? $this->clean($properties) : null,
-            'ip_address' => request()?->ip(),
+            'ip_address' => $this->staffIp(),
         ]));
+    }
+
+    /**
+     * The network address of staff and owners (the app, under /api) for the security log.
+     * Never a guest's (booking page, feedback link): no guest addresses are kept (owner, privacy).
+     */
+    private function staffIp(): ?string
+    {
+        $request = request();
+
+        return $request && $request->is('api/*') ? $request->ip() : null;
     }
 
     /**
