@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Support\SafeHost;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,8 @@ abstract class TestCase extends BaseTestCase
 
         // Requests look like they come from the React app (Sanctum cookie session).
         $this->withHeader('Referer', 'http://localhost:5173/');
+        // Internet names: the real look-up unless a test says otherwise.
+        SafeHost::resolveUsing(null);
     }
 
     /**

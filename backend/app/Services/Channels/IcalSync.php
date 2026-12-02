@@ -14,11 +14,10 @@ use App\Services\Booking\Availability;
 use App\Support\HotelClock;
 use App\Support\SafeHost;
 use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\UriResolver;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Psr\Http\Message\RequestInterface;
-use Psr\Http\Message\UriInterface;
 use RuntimeException;
 use Throwable;
 
@@ -116,36 +115,43 @@ class IcalSync
             "{$first['starts_on']} – {$first['ends_on']}: {$first['text']}".(count($conflicts) > 1 ? ' (+'.(count($conflicts) - 1).' more)' : '').'. Nothing was cancelled.', '/settings/calendar-sync');
     }
 
-    /** Only links on the internet (never the server's own network), at most 2 MB, 3 redirects, 15 seconds. */
+    /**
+     * Only links on the internet (never the server's own network), at most 2 MB, 3 redirects, 15 seconds.
+     * Each address (also after a redirect) is checked and the request goes to the checked address (SafeHost::pin).
+     */
     private function download(string $url): string
     {
-        $this->check(new Uri($url));
-        $response = Http::timeout(15)->connectTimeout(5)
-            ->withHeaders(['User-Agent' => 'HotelMS calendar sync', 'Accept' => 'text/calendar, */*'])
-            ->withOptions([
-                'allow_redirects' => ['max' => 3, 'protocols' => ['https', 'http'], 'on_redirect' => fn (RequestInterface $r, $res, UriInterface $to) => $this->check($to)],
-                'on_headers' => function ($res) {
-                    if ((int) $res->getHeaderLine('Content-Length') > self::MAX_BYTES) {
-                        throw new RuntimeException('The calendar is too big.');
-                    }
-                },
-            ])
-            ->get($url);
-        if (! $response->successful()) {
-            throw new RuntimeException("The link answered with an error ({$response->status()}). Check it in the other site and copy it again.");
-        }
-        $body = $response->body();
-        if (strlen($body) > self::MAX_BYTES) {
-            throw new RuntimeException('The calendar is too big.');
-        }
+        for ($hop = 0; $hop <= 3; $hop++) {
+            $pin = SafeHost::pin($url);
+            if ($pin === null) {
+                throw new RuntimeException('Use the calendar link from the other site (an internet address starting with https://).');
+            }
+            $response = Http::timeout(15)->connectTimeout(5)
+                ->withHeaders(['User-Agent' => 'HotelMS calendar sync', 'Accept' => 'text/calendar, */*'])
+                ->withOptions($pin + [
+                    'allow_redirects' => false,
+                    'on_headers' => function ($res) {
+                        if ((int) $res->getHeaderLine('Content-Length') > self::MAX_BYTES) {
+                            throw new RuntimeException('The calendar is too big.');
+                        }
+                    },
+                ])
+                ->get($url);
+            if ($response->redirect() && $response->header('Location') !== '') {
+                $url = (string) UriResolver::resolve(new Uri($url), new Uri($response->header('Location')));
 
-        return $body;
-    }
+                continue;
+            }
+            if (! $response->successful()) {
+                throw new RuntimeException("The link answered with an error ({$response->status()}). Check it in the other site and copy it again.");
+            }
+            $body = $response->body();
+            if (strlen($body) > self::MAX_BYTES) {
+                throw new RuntimeException('The calendar is too big.');
+            }
 
-    private function check(UriInterface $uri): void
-    {
-        if (! in_array(strtolower($uri->getScheme()), ['https', 'http'], true) || ! SafeHost::isPublic($uri->getHost())) {
-            throw new RuntimeException('Use the calendar link from the other site (an internet address starting with https://).');
+            return $body;
         }
+        throw new RuntimeException('The link sends to too many other addresses. Check it in the other site and copy it again.');
     }
 }

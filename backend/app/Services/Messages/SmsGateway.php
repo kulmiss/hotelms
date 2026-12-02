@@ -82,11 +82,11 @@ class SmsGateway
             }
             if ($c['provider'] === 'http' && $c['url']) {
                 $url = strtr($c['url'], ['{to}' => rawurlencode($number), '{message}' => rawurlencode($message)]);
-                $host = parse_url($url, PHP_URL_HOST);
-                if (! preg_match('#^https?://#i', $url) || ! $host || ! SafeHost::isPublic($host)) {
+                $pin = SafeHost::pin($url); // the address checked now is the one used (never the server's own network)
+                if ($pin === null) {
                     throw new RuntimeException('The SMS address must be on the internet (https://…).');
                 }
-                $req = Http::timeout(15)->withOptions(['allow_redirects' => false]);
+                $req = Http::timeout(15)->withOptions($pin + ['allow_redirects' => false]);
                 if ($token) {
                     $req = $req->withToken($token);
                 }

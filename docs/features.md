@@ -231,7 +231,7 @@ Settings → Calendar sync (`settings.rooms`; `Settings/CalendarSyncController`,
   "Sync now" at most once a minute. `Channels/IcalParser` reads VEVENT dates/UID/SUMMARY (folded lines, all-day and timed events,
   cancelled events skipped). The busy dates (`ical_blocks`, from the branch's check-in time to its check-out time) **hold the room**
   (or one room of the type) in `Booking/Availability`, so no double booking here. A link that fails keeps its old dates and shows the
-  error. Links go only to the internet (`SafeHost::isPublic`, also after redirects; https/http only, 2 MB, 15 s).
+  error. Links go only to the internet (`SafeHost::pin`: checked again just before each request and after each redirect, and the request goes to the address checked (no DNS rebinding); a name not found at that moment is refused; https/http only, 2 MB, 15 s; the generic SMS address works the same way).
 - **Clash** with a booking (same room, or more rooms of a type held than exist): a **warning only** – nothing is cancelled (owner's
   choice); saved on the link and told once to staff with `reservations.edit` (bell, `ical_conflict`).
 - **Export**: each room gets a secret link `/ical/{secret}.ics` (sha256 in `rooms.ical_token` to find it, the secret encrypted in

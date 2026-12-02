@@ -15,6 +15,7 @@ use App\Models\RoomType;
 use App\Models\User;
 use App\Services\HotelDefaults;
 use App\Services\Switches;
+use App\Support\SafeHost;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -160,6 +161,39 @@ class CalendarSyncTest extends TestCase
         }
         Http::assertNothingSent();
         $this->postJson('/api/v1/settings/calendar-sync', ['name' => 'X', 'url' => 'file:///etc/passwd', 'room_id' => $this->r101->id])->assertJsonValidationErrors('url');
+    }
+
+    public function test_a_name_that_cannot_be_checked_or_points_inside_is_refused_when_used(): void
+    {
+        // A name not found when it is used could be pointed inside the server a moment later: refused.
+        $this->actingAs($this->admin)->postJson('/api/v1/settings/calendar-sync', ['name' => 'X', 'url' => 'https://calendar.invalid/cal.ics', 'room_id' => $this->r101->id])
+            ->assertCreated()->assertJsonPath('sync.ok', false);
+        // A name that now points inside the server's network.
+        SafeHost::resolveUsing(fn (string $host) => $host === 'cal.example.com' ? ['10.0.0.5'] : null);
+        $this->postJson('/api/v1/settings/calendar-sync', ['name' => 'Y', 'url' => 'https://cal.example.com/cal.ics', 'room_id' => $this->r101->id])
+            ->assertCreated()->assertJsonPath('sync.ok', false);
+        Http::assertNothingSent();
+
+        // A redirect into the server's network is not followed.
+        SafeHost::resolveUsing(fn (string $host) => ['93.184.216.34']);
+        Http::fake(['https://cal.example.com/*' => Http::response('', 302, ['Location' => 'http://127.0.0.1/secret'])]);
+        $this->postJson('/api/v1/settings/calendar-sync', ['name' => 'Z', 'url' => 'https://cal.example.com/cal.ics', 'room_id' => $this->r101->id])
+            ->assertCreated()->assertJsonPath('sync.ok', false);
+        Http::assertSentCount(1);
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), '127.0.0.1'));
+    }
+
+    public function test_the_checked_address_is_the_one_used(): void
+    {
+        SafeHost::resolveUsing(fn (string $host) => ['93.184.216.34']);
+        $this->assertSame(['curl' => [CURLOPT_RESOLVE => ['cal.example.com:443:93.184.216.34']]], SafeHost::pin('https://cal.example.com/x.ics'));
+        $this->assertSame(['curl' => [CURLOPT_RESOLVE => ['cal.example.com:8443:93.184.216.34']]], SafeHost::pin('https://cal.example.com:8443/x.ics'));
+        $this->assertSame([], SafeHost::pin('http://93.184.216.34/x.ics')); // an address: nothing to look up
+        foreach (['http://127.0.0.1/x', 'http://[::1]/x', 'https://localhost/x', 'ftp://93.184.216.34/x', 'https:///x', 'not a link'] as $bad) {
+            $this->assertNull(SafeHost::pin($bad), $bad);
+        }
+        SafeHost::resolveUsing(fn (string $host) => []);
+        $this->assertNull(SafeHost::pin('https://cal.example.com/x.ics'));
     }
 
     public function test_each_room_has_a_secret_export_link_without_guest_names(): void
