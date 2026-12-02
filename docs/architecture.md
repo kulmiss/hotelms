@@ -130,3 +130,6 @@ plan and progress in `MIGRATION_PLAN.md`):
 Screens are lazy-loaded and prefetched on hover (`app/prefetch.ts`); CSS-only motion; no heavy UI libraries.
 The **speed test** (`backend/tests/Performance/BigHotelSpeedTest.php`, runs in CI) builds a 160-room hotel
 with a year of bookings and fails when a screen takes more than 1.5 s or 80 database queries.
+`QueryPlanTest` (same folder) runs EXPLAIN on every question of the dashboard and daily reports and fails when one reads a
+whole big table (invoice items, taxes, nights, payments…). Rule: a query that joins `invoice_items as it` filters `it.hotel_id`
+too, so MySQL reads the hotel's items by date (`ii_hotel_date_type`).
