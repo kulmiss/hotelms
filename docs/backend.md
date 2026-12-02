@@ -74,6 +74,8 @@ end of the number.
 `LimitHeavyRequests` (`heavy`) – file downloads (`?format=xlsx|csv`, accounting export, hotel data export) 20 a minute,
 reports 60 a minute per person; then `429 code: too_many`. The counters live in `cache.limiter` (`CACHE_LIMITER`,
 default `file` – about 0.2 ms; the database cache would add ~5 ms to every call; `redis` on a VPS with Redis).
+Public pages `throttle:public-page`: booking page and feedback link 60 a minute per network (keyed daily hash, no address kept);
+calendar links `/ical/…` 30 a minute **per link** (calendar sites poll many rooms from one address).
 
 **Per account** (`AuthController::countFailure`, SECURITY_REPORT M2): 10 wrong passwords for one email within an hour,
 from any address, pause signing in to that email for 15 minutes, then 30, then 60 (same day). The same happens for

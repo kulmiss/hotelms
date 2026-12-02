@@ -80,4 +80,31 @@ class PublicPagesFuzzTest extends TestCase
             }
         }
     }
+
+    public function test_public_pages_have_a_limit_against_floods(): void
+    {
+        $this->seed(PlatformSeeder::class);
+        $hotel = app(DemoHotel::class)->reset();
+        $admin = User::where('hotel_id', $hotel->id)->where('email', DemoHotel::email('hotel_admin'))->firstOrFail();
+        $slug = $this->actingAs($admin)->putJson('/api/v1/settings/booking-page', ['enabled' => true])->assertOk()->json('data.slug');
+        app('auth')->forgetGuards();
+
+        // People: 60 page views a minute from one network; the next one waits.
+        $q = '?check_in='.now()->addDay()->toDateString().'&check_out='.now()->addDays(3)->toDateString();
+        for ($i = 0; $i < 60; $i++) {
+            $this->get("/h/{$slug}{$q}")->assertOk();
+        }
+        $this->get("/h/{$slug}{$q}")->assertStatus(429);
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.9'])->get("/h/{$slug}")->assertOk(); // another network is not blocked
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])->get('/f/'.str_repeat('A', 40))->assertStatus(429); // same network, other page
+
+        // Calendar sites poll many rooms from one address: the limit is per link, not per network.
+        $links = [str_repeat('1', 40), str_repeat('2', 40)];
+        foreach ($links as $link) {
+            for ($i = 0; $i < 30; $i++) {
+                $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.5'])->get("/ical/{$link}.ics")->assertNotFound();
+            }
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.5'])->get("/ical/{$links[0]}.ics")->assertStatus(429);
+    }
 }
