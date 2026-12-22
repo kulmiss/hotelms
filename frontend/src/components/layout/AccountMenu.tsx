@@ -151,7 +151,7 @@ export function ProfileDropdown() {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" aria-label={t('topbar.accountMenu')} className="relative size-8 rounded-full p-0 pointer-coarse:size-11">
+        <Button variant="ghost" aria-label={`${initials(account.user.name)} – ${t('topbar.accountMenu')}`} className="relative size-8 rounded-full p-0 pointer-coarse:size-11">
           <Avatar name={account.user.name} />
         </Button>
       </DropdownMenuTrigger>

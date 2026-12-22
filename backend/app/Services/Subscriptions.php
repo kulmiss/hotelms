@@ -8,6 +8,7 @@ use App\Models\Room;
 use App\Models\SubscriptionPayment;
 use App\Models\User;
 use App\Support\Money;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -40,6 +41,18 @@ class Subscriptions
         return $plan->priceFor($this->billableRooms($hotel), $cycle, $periods);
     }
 
+    /**
+     * Last day of a paid period of N months from $start: the day before the same date N months later
+     * (10 Jan → 9 Feb). When that date does not exist (31 Jan → no 31 Feb) the period runs to the end of
+     * that month, so no days are lost and the next period starts on the 1st.
+     */
+    public static function periodEnd(CarbonInterface $start, int $months): CarbonInterface
+    {
+        $same = $start->copy()->addMonthsNoOverflow($months);
+
+        return $same->day < $start->day ? $same : $same->subDay();
+    }
+
     /** Active rooms across all branches (plans.md: counted on the invoice date). */
     public function billableRooms(Hotel $hotel): int
     {
@@ -57,10 +70,13 @@ class Subscriptions
             $months = $this->monthsCovered($data['billing_cycle'], (int) $data['periods']);
 
             $today = Carbon::today();
-            $start = $hotel->subscription_ends_at && $hotel->subscription_ends_at->gte($today)
-                ? $hotel->subscription_ends_at->copy()->addDay()
-                : $today;
-            $end = $start->copy()->addMonthsNoOverflow($months)->subDay();
+            // Paid time starts after what is already covered: the paid period, or the trial (like its invoice, HotelBilling).
+            $covered = $hotel->subscription_ends_at;
+            if ($hotel->status === 'trial' && $hotel->trial_ends_at && (! $covered || $hotel->trial_ends_at->gt($covered))) {
+                $covered = $hotel->trial_ends_at;
+            }
+            $start = $covered && $covered->gte($today) ? $covered->copy()->addDay() : $today;
+            $end = self::periodEnd($start, $months);
 
             $payment = SubscriptionPayment::create([
                 'hotel_id' => $hotel->id,

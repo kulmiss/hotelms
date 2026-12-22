@@ -16,6 +16,7 @@ use App\Models\ReservationRoom;
 use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\User;
+use App\Services\ActivityLogger;
 use App\Services\Billing\CurrencyConverter;
 use App\Services\Billing\InvoiceService;
 use App\Services\HotelSettings;
@@ -92,11 +93,13 @@ class ReservationService
                 'deposit_required' => $plan['deposit_required'],
                 'paid_total' => '0.00',
                 'notes' => $data['notes'] ?? null,
+                'feedback_consent' => ! empty($data['feedback_consent']),
                 'created_by' => $user->id,
                 'pay_later_by' => $payLater ? $user->id : null,
                 'pay_later_at' => $payLater ? now() : null,
             ]);
             $this->saveRooms($reservation, $plan);
+            $this->logOverrides($reservation, $plan, null);
 
             return $reservation->fresh();
         });
@@ -128,6 +131,7 @@ class ReservationService
                 'tax_total' => $plan['tax_total'],
                 'total' => $plan['total'],
                 'notes' => array_key_exists('notes', $data) ? $data['notes'] : $reservation->notes,
+                'feedback_consent' => array_key_exists('feedback_consent', $data) ? (bool) $data['feedback_consent'] : $reservation->feedback_consent,
             ];
             if ($reservation->status === 'pending') {
                 $changes['deposit_required'] = $plan['deposit_required'];
@@ -138,8 +142,10 @@ class ReservationService
             }
             $reservation->update($changes);
 
+            $before = $reservation->rooms()->orderBy('id')->pluck('price_override')->all();
             $reservation->rooms()->each(fn (ReservationRoom $r) => $r->delete());
             $this->saveRooms($reservation, $plan);
+            $this->logOverrides($reservation, $plan, $before);
             $this->confirmIfPaid($reservation->refresh());
 
             return $reservation->fresh();
@@ -257,6 +263,55 @@ class ReservationService
             $part = $last ? $left : Money::min($need, $left);
             $this->recordPayment($reservation, ['amount' => $part] + $data, $user, $bill->fresh());
             $left = Money::sub($left, $part);
+        }
+    }
+
+    /**
+     * A refund for a booking with several bills (split per room): it comes first from bills that were
+     * paid too much, then from the newest bill back, as separate refund lines, so a refund can be up to
+     * all that was paid on the booking (not only on its first bill) and no bill goes below 0 paid.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function refundAcrossBills(Reservation $reservation, array $data, User $user): void
+    {
+        $bills = $reservation->invoices()->where('status', '!=', 'void')->orderBy('id')->get();
+        if ($bills->count() < 2) {
+            $this->recordPayment($reservation, ['type' => 'refund'] + $data, $user, $bills->first());
+
+            return;
+        }
+        $currency = strtoupper($data['currency'] ?? $reservation->currency);
+        $rate = $this->converter->rate($currency, $reservation->currency);
+        $left = Money::mul(Money::round((string) $data['amount']), $rate); // in the booking's currency
+        $paid = Money::sum($bills->pluck('paid_total')->map(fn ($v) => (string) $v));
+        if (Money::compare($left, $paid) > 0) {
+            throw ValidationException::withMessages(['amount' => 'A refund cannot be more than what was paid ('.$paid.' '.$reservation->currency.').']);
+        }
+
+        // How much each bill gives back: its extra payment first, then what was paid on it (newest bill first).
+        $take = [];
+        $room = fn (Invoice $b) => Money::sub((string) $b->paid_total, $take[$b->id] ?? '0.00');
+        foreach ($bills->filter(fn (Invoice $b) => Money::compare((string) $b->balance, '0') < 0)->sortBy(fn (Invoice $b) => (float) $b->balance) as $b) {
+            $part = Money::min($left, Money::min(Money::sub('0', (string) $b->balance), $room($b)));
+            $take[$b->id] = Money::add($take[$b->id] ?? '0.00', $part);
+            $left = Money::sub($left, $part);
+        }
+        foreach ($bills->sortByDesc('id') as $b) {
+            $part = Money::min($left, $room($b));
+            $take[$b->id] = Money::add($take[$b->id] ?? '0.00', $part);
+            $left = Money::sub($left, $part);
+        }
+
+        $parts = array_filter($take, fn ($v) => Money::isPositive($v));
+        $totalInCurrency = Money::round((string) $data['amount']);
+        $given = '0.00';
+        foreach (array_keys($parts) as $k => $billId) {
+            $last = $k === count($parts) - 1;
+            // The last line takes the rounding cent, so the lines add up to the amount typed.
+            $amount = $last ? Money::sub($totalInCurrency, $given) : Money::round(bcdiv($parts[$billId], $rate, 6));
+            $this->recordPayment($reservation, ['type' => 'refund', 'amount' => $amount] + $data, $user, $bills->firstWhere('id', $billId)->fresh());
+            $given = Money::add($given, $amount);
         }
     }
 
@@ -428,8 +483,24 @@ class ReservationService
                 }
                 $usedRooms[] = $room->id;
             }
-            $price = $this->quote->price($hotel, $type, $stayType, $stayType === 'nightly' ? $priceFrom : $times['in'], $times['out'], $guestTypeId);
-            $rooms[] = ['type' => $type, 'room' => $room, 'adults' => $adults, 'children' => $children, 'total' => $price['total'], 'lines' => $price['lines']];
+            $from = $stayType === 'nightly' ? $priceFrom : $times['in'];
+            $price = $this->quote->price($hotel, $type, $stayType, $from, $times['out'], $guestTypeId, $existing?->created_at);
+            $short = $this->quote->minStayProblem($hotel, $type, $stayType, $from, $times['out']);
+            if ($short && ! (! empty($data['allow_short_stay']) && $user->hasPermission('reservations.override_price'))) {
+                throw ValidationException::withMessages(["rooms.$i.room_type_id" => "{$short['name']}: stays of at least {$short['nights']} nights."]);
+            }
+            $override = isset($r['price_override']) && $r['price_override'] !== '' && $r['price_override'] !== null ? Money::round((string) $r['price_override']) : null;
+            if ($override !== null) {
+                $kept = $existing && $this->sameOverride($existing, $i, $override);
+                if (! $kept && ! $user->hasPermission('reservations.override_price')) {
+                    throw ValidationException::withMessages(["rooms.$i.price_override" => 'You may not change the price by hand.']);
+                }
+                if (! $kept && ! $preview && blank($data['price_override_reason'] ?? null)) {
+                    throw ValidationException::withMessages(['price_override_reason' => 'Write why the price is changed.']);
+                }
+                $price = ['calculated' => $price['total']] + $this->quote->overridden($price['lines'], $override);
+            }
+            $rooms[] = ['type' => $type, 'room' => $room, 'adults' => $adults, 'children' => $children, 'total' => $price['total'], 'lines' => $price['lines'], 'override' => $override, 'calculated' => $price['calculated'] ?? null, 'short' => $short];
         }
 
         // No overbooking (Q10): enough rooms of each type for the whole stay.
@@ -471,7 +542,11 @@ class ReservationService
                 'children' => $r['children'],
                 'total' => $r['total'],
                 'lines' => $r['lines'],
+                'price_override' => $r['override'],
+                'calculated_total' => $r['calculated'],
+                'min_stay' => $r['short'],
             ], $rooms),
+            'price_override_reason' => $data['price_override_reason'] ?? null,
             'subtotal' => $subtotal,
             'discount_percent' => $discount,
             'discount_amount' => $discountAmount,
@@ -482,11 +557,41 @@ class ReservationService
         ];
     }
 
+    /** Room $i of the booking already had this price set by hand (an edit that keeps it needs no permission). */
+    private function sameOverride(Reservation $existing, int $i, string $override): bool
+    {
+        $old = $existing->rooms()->orderBy('id')->pluck('price_override')->values()->get($i);
+
+        return $old !== null && Money::compare((string) $old, $override) === 0;
+    }
+
+    /**
+     * Every price set by hand and every shorter stay than the minimum goes to the activity log (owner, 14 Nov 2026).
+     *
+     * @param  array<string, mixed>  $plan
+     * @param  list<mixed>|null  $before  price_override of each room before an edit
+     */
+    private function logOverrides(Reservation $reservation, array $plan, ?array $before): void
+    {
+        foreach ($plan['rooms'] as $i => $r) {
+            $old = $before[$i] ?? null;
+            if ($r['price_override'] !== null && ($old === null || Money::compare((string) $old, (string) $r['price_override']) !== 0)) {
+                app(ActivityLogger::class)->log('reservation.price_override', "Price set by hand on {$reservation->code}: {$r['room_type']} at {$r['price_override']} per night (was {$r['calculated_total']} in all)", $reservation, [
+                    'room' => $i + 1, 'per_night' => $r['price_override'], 'calculated_total' => $r['calculated_total'], 'total' => $r['total'], 'reason' => $plan['price_override_reason'],
+                ]);
+            }
+            if ($r['min_stay']) {
+                app(ActivityLogger::class)->log('reservation.short_stay', "Shorter stay than the minimum on {$reservation->code}: {$r['min_stay']['name']} ({$r['min_stay']['nights']} nights)", $reservation, ['room' => $i + 1] + $r['min_stay']);
+            }
+        }
+    }
+
     /** @param  array<string, mixed>  $plan */
     private function saveRooms(Reservation $reservation, array $plan): void
     {
         foreach ($plan['rooms'] as $r) {
             $rr = $reservation->rooms()->create([
+                'price_override' => $r['price_override'],
                 'room_type_id' => $r['room_type_id'],
                 'room_id' => $r['room_id'],
                 'check_in_at' => $plan['check_in_at_utc'],

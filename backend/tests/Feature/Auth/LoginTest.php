@@ -28,6 +28,19 @@ class LoginTest extends TestCase
         $this->assertNotNull($user->fresh()->last_login_at);
     }
 
+    public function test_signing_in_from_an_address_that_is_not_set_up_says_so_instead_of_an_error(): void
+    {
+        User::factory()->create(['email' => 'abebe@sheger.test']);
+
+        // e.g. "www." when only the plain address is in SANCTUM_STATEFUL_DOMAINS: no session there.
+        $this->withHeader('Referer', 'https://www.other-address.test/')
+            ->postJson('/api/v1/auth/login', ['email' => 'abebe@sheger.test', 'password' => 'password'])
+            ->assertStatus(422)->assertJsonValidationErrors('email')
+            ->assertJsonPath('errors.email.0', fn ($m) => str_contains($m, 'does not work from this web address'));
+        $this->withHeader('Referer', 'https://www.other-address.test/')
+            ->postJson('/api/v1/auth/two-factor', ['code' => '123456'])->assertStatus(422)->assertJsonValidationErrors('code');
+    }
+
     public function test_wrong_password_is_rejected(): void
     {
         User::factory()->create(['email' => 'abebe@sheger.test']);

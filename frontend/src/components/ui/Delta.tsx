@@ -32,20 +32,22 @@ export function Bars({
   return (
     <div role="list" aria-label={label} className="flex h-44 items-end gap-[3px]">
       {items.map((i) => (
-        <button
-          key={i.key}
-          type="button"
-          role="listitem"
-          title={`${i.label}: ${format(i.value)}`}
-          aria-label={`${i.label}: ${format(i.value)}`}
-          onClick={() => onSelect?.(i.key)}
-          className="group flex h-full min-w-0 flex-1 flex-col justify-end"
-        >
-          <span
-            className={cn('block w-full rounded-t-[4px] transition-all duration-150', selected === i.key ? 'bg-primary' : 'bg-primary/45 group-hover:bg-primary/70')}
-            style={{ height: `${Math.max(2, (i.value / max) * 100)}%` }}
-          />
-        </button>
+        // The list item holds the button, so it is still announced as a button (axe aria-allowed-role).
+        <div key={i.key} role="listitem" className="flex h-full min-w-0 flex-1">
+          <button
+            type="button"
+            title={`${i.label}: ${format(i.value)}`}
+            aria-label={`${i.label}: ${format(i.value)}`}
+            aria-pressed={onSelect ? selected === i.key : undefined}
+            onClick={() => onSelect?.(i.key)}
+            className="group flex h-full w-full flex-col justify-end"
+          >
+            <span
+              className={cn('block w-full rounded-t-[4px] transition-all duration-150', selected === i.key ? 'bg-primary' : 'bg-primary/45 group-hover:bg-primary/70')}
+              style={{ height: `${Math.max(2, (i.value / max) * 100)}%` }}
+            />
+          </button>
+        </div>
       ))}
     </div>
   )

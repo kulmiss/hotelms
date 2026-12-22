@@ -111,7 +111,7 @@ export const useExtend = (id: number) => useDeskAction((v: { check_out?: string;
 export const useApproveBalance = (id: number) => useDeskAction(() => post<{ data: ReservationDetail }>(`/reservations/${id}/approve-balance`))
 export const useRoomStatus = () => useDeskAction((v: { id: number; status: string }) => post(`/rooms/${v.id}/status`, { status: v.status }))
 export const useWalkIn = () =>
-  useMoneyAction((v: { branch_id: number; stay_type: string; check_out?: string | null; hours?: number | null; guest_id?: number | null; quick_guest?: { name: string; phone: string }; rooms: { room_type_id: number; room_id: number; adults: number; children: number }[]; discount_percent?: string; payment?: PaymentFields; pay_later?: boolean; open_stay?: boolean }, h: Record<string, string>) =>
+  useMoneyAction((v: { branch_id: number; stay_type: string; check_out?: string | null; hours?: number | null; guest_id?: number | null; quick_guest?: { name: string; phone: string }; rooms: { room_type_id: number; room_id: number; adults: number; children: number }[]; discount_percent?: string; payment?: PaymentFields; pay_later?: boolean; open_stay?: boolean; feedback_consent?: boolean }, h: Record<string, string>) =>
     post<{ data: ReservationDetail }>('/front-desk/walk-in', v, h),
   )
 
@@ -159,7 +159,7 @@ const qs = (p: Record<string, string | number | boolean | null | undefined>) =>
 export const useInvoices = (f: { q?: string; status?: string; unpaid?: boolean; page?: number; from?: string; to?: string; per_page?: number; sort?: string; dir?: string }) =>
   useQuery({ queryKey: ['invoices', 'list', f], queryFn: () => api<Page<InvoiceSummary>>(`/invoices?${qs(f)}`), placeholderData: keepPreviousData })
 export const useInvoice = (id: number) => useQuery({ queryKey: ['invoices', 'one', id], queryFn: () => api<{ data: InvoiceDetail }>(`/invoices/${id}`), enabled: id > 0 })
-export const useChargeTypes = () => useQuery({ queryKey: ['invoices', 'charge-types'], queryFn: () => api<{ data: { id: number; name: string; default_price: string | null; currency: string }[] }>('/charge-types'), staleTime: 60_000 })
+export const useChargeTypes = () => useQuery({ queryKey: ['invoices', 'charge-types'], queryFn: () => api<{ data: { id: number; name: string; default_price: string | null; currency: string; bill_price?: string | null; bill_currency?: string }[] }>('/charge-types'), staleTime: 60_000 })
 export const usePayments = (f: { type?: string; from?: string; to?: string; page?: number; per_page?: number; sort?: string; dir?: string }) =>
   useQuery({ queryKey: ['invoices', 'payments', f], queryFn: () => api<Page<PaymentRow>>(`/payments?${qs(f)}`), placeholderData: keepPreviousData })
 

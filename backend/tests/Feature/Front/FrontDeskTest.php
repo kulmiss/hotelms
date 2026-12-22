@@ -677,6 +677,109 @@ class FrontDeskTest extends TestCase
         $this->assertSame('0.00', $this->getJson("/api/v1/reservations/$id")->json('data.balance'));
     }
 
+    public function test_split_bills_follow_leaving_early_staying_longer_and_a_room_move(): void
+    {
+        $id = $this->booked(2, '2026-11-12', '2026-11-15'); // 2 rooms × 3 nights
+        $this->at('2026-11-12 15:00');
+        $this->checkIn($id, ['101', '102'])->assertOk();
+        $this->postJson('/api/v1/invoices/'.$this->invoice($id)['id'].'/split')->assertOk();
+        $bills = fn () => collect($this->getJson("/api/v1/reservations/$id")->json('data.invoices'))
+            ->map(fn ($b) => $this->getJson("/api/v1/invoices/{$b['id']}")->json('data'));
+        $stays = $this->getJson("/api/v1/reservations/$id")->json('data.rooms');
+
+        // One more night: each room's night goes on that room's own bill.
+        $this->postJson("/api/v1/reservations/$id/extend", ['check_out' => '2026-11-16'])->assertOk();
+        foreach ($bills() as $k => $bill) {
+            $this->assertSame(4, collect($bill['items'])->where('type', 'room')->count(), "bill $k");
+            $this->assertSame('9200.00', $bill['total'], "bill $k"); // 4 × 2000 + 15%
+        }
+
+        // Room 102 moves to a Deluxe: its nights from today are charged once, at the new price, on its own bill.
+        $this->at('2026-11-13 10:00');
+        $this->postJson("/api/v1/reservations/$id/rooms/{$stays[1]['id']}/move", ['room_id' => $this->rooms['201']])->assertOk();
+        $second = $bills()[1];
+        $this->assertSame(4, collect($second['items'])->where('type', 'room')->count());
+        $this->assertSame('12650.00', $second['total']); // 2000 + 3 × 3000 + 15%
+        $this->assertSame(4, collect($bills()[0]['items'])->where('type', 'room')->count());
+
+        // Both leave early: the unused nights come off BOTH bills.
+        $this->at('2026-11-14 10:00');
+        $preview = $this->getJson("/api/v1/reservations/$id/check-out")->assertOk()->json('data.early');
+        $this->postJson("/api/v1/reservations/$id/check-out", ['payment' => ['payment_method_id' => $this->cash, 'amount' => $preview['balance']]])
+            ->assertOk()->assertJsonPath('data.status', 'checked_out');
+        $after = $bills();
+        $this->assertSame([2, 2], $after->map(fn ($b) => collect($b['items'])->where('type', 'room')->count())->all());
+        $this->assertSame(['0.00', '0.00'], $after->pluck('balance')->all());
+        $this->assertSame(['paid', 'paid'], $after->pluck('status')->all());
+        // Room 101: 2 nights × 2000; room 102: 2000 + 3000; plus each room's fee (half its next night), + 15%.
+        $this->assertSame(['5750.00', '7475.00'], $after->pluck('total')->all());
+    }
+
+    public function test_leaving_early_after_a_split_takes_the_nights_and_the_discount_off_every_bill(): void
+    {
+        $id = $this->actingAs($this->admin)->postJson('/api/v1/reservations', [
+            'branch_id' => $this->branch->id, 'stay_type' => 'nightly', 'check_in' => '2026-11-12', 'check_out' => '2026-11-15', 'guest_id' => $this->guest->id,
+            'discount_percent' => '10', 'rooms' => array_fill(0, 2, ['room_type_id' => $this->standard->id, 'adults' => 2]),
+        ])->assertCreated()->json('data.id');
+        $this->postJson("/api/v1/reservations/$id/payments", ['type' => 'deposit', 'payment_method_id' => $this->cash, 'amount' => $this->getJson("/api/v1/reservations/$id")->json('data.deposit_required')])->assertCreated();
+        $this->at('2026-11-12 15:00');
+        $this->checkIn($id, ['101', '102'])->assertOk();
+        $this->postJson('/api/v1/invoices/'.$this->invoice($id)['id'].'/split')->assertOk();
+
+        $this->at('2026-11-13 10:00'); // both leave after one night (2 of 3 nights unused)
+        $preview = $this->getJson("/api/v1/reservations/$id/check-out")->assertOk()->json('data.early');
+        $this->assertSame('2300.00', $preview['fee']); // 2 rooms × (half a night 1000 + 15%)
+        $this->postJson("/api/v1/reservations/$id/check-out", ['approve_balance' => true])->assertOk();
+
+        $bills = collect($this->getJson("/api/v1/reservations/$id")->json('data.invoices'))->map(fn ($b) => $this->getJson("/api/v1/invoices/{$b['id']}")->json('data'));
+        foreach ($bills as $k => $bill) {
+            $this->assertSame(1, collect($bill['items'])->where('type', 'room')->count(), "bill $k");
+            // 2000 night − 10% (200) + 1000 fee, + 15% = 3220 (the discount follows the shorter stay on BOTH bills)
+            $this->assertSame(['-200.00'], collect($bill['items'])->where('type', 'discount')->pluck('amount')->values()->all(), "bill $k");
+            $this->assertSame('3220.00', $bill['total'], "bill $k");
+        }
+        $this->assertSame('6440.00', $this->getJson("/api/v1/reservations/$id")->json('data.total'));
+    }
+
+    public function test_paying_the_whole_balance_from_the_booking_pays_every_split_bill(): void
+    {
+        $id = $this->booked(2);
+        $this->at('2026-11-12 15:00');
+        $this->checkIn($id, ['101', '102'])->assertOk();
+        $this->postJson('/api/v1/invoices/'.$this->invoice($id)['id'].'/split')->assertOk();
+        $balance = $this->getJson("/api/v1/reservations/$id")->json('data.balance');
+        $this->assertSame('6440.00', $balance); // 2 × 4600 − 2760 deposit
+
+        // The booking screen offers the whole balance: it pays both bills, it is not "more than the guest owes".
+        $this->postJson("/api/v1/reservations/$id/payments", ['type' => 'payment', 'payment_method_id' => $this->cash, 'amount' => $balance])->assertCreated();
+        $bills = $this->getJson("/api/v1/reservations/$id")->json('data.invoices');
+        $this->assertSame(['paid', 'paid'], array_column($bills, 'status'));
+        $this->assertSame('0.00', $this->getJson("/api/v1/reservations/$id")->json('data.balance'));
+    }
+
+    public function test_a_refund_on_split_bills_can_give_back_what_was_paid_on_any_bill(): void
+    {
+        $id = $this->booked(2);
+        $this->at('2026-11-12 15:00');
+        $this->checkIn($id, ['101', '102'])->assertOk();
+        $this->postJson('/api/v1/invoices/'.$this->invoice($id)['id'].'/split')->assertOk();
+        // 100 too much: it lands on the last bill.
+        $this->postJson("/api/v1/reservations/$id/payments", ['type' => 'payment', 'payment_method_id' => $this->cash, 'amount' => '6540.00', 'confirm_overpay' => true])->assertCreated();
+        $paid = fn () => array_column($this->getJson("/api/v1/reservations/$id")->json('data.invoices'), 'paid_total');
+        $this->assertSame(['4600.00', '4700.00'], $paid());
+
+        $refund = ['type' => 'refund', 'payment_method_id' => $this->cash, 'refund_reason' => 'Left early'];
+        // The extra 100 comes back from the bill that was paid too much.
+        $this->postJson("/api/v1/reservations/$id/payments", ['amount' => '100.00'] + $refund)->assertCreated();
+        $this->assertSame(['4600.00', '4600.00'], $paid());
+        // More than the first bill's payments: taken from the newest bill first, then the older one.
+        $this->postJson("/api/v1/reservations/$id/payments", ['amount' => '6000.00'] + $refund)->assertCreated();
+        $this->assertSame(['3200.00', '0.00'], $paid());
+        $this->assertSame('3200.00', $this->getJson("/api/v1/reservations/$id")->json('data.paid_total'));
+        // Never more than what was paid on the booking.
+        $this->postJson("/api/v1/reservations/$id/payments", ['amount' => '3200.01'] + $refund)->assertJsonValidationErrors(['amount' => '3200.00']);
+    }
+
     public function test_a_new_bill_after_a_void_keeps_the_payments(): void
     {
         $id = $this->booked();
@@ -817,6 +920,42 @@ class FrontDeskTest extends TestCase
         $this->assertContains('101', $free('stay_type=nightly&check_out=2026-11-13')); // one night: leaves before the booking
         $this->assertNotContains('101', $free('stay_type=nightly&check_out=2026-11-16')); // four nights: overlaps
         $this->assertContains('102', $free('stay_type=nightly&check_out=2026-11-16'));
+    }
+
+    public function test_walk_in_does_not_offer_rooms_promised_to_bookings_without_a_room(): void
+    {
+        $this->booked(2); // both Standard rooms promised for 12 → 14 Nov, no room chosen yet
+        $this->at('2026-11-12 16:00');
+        $free = collect($this->getJson("/api/v1/front-desk/walk-in/rooms?branch_id={$this->branch->id}&stay_type=nightly&check_out=2026-11-13")->assertOk()->json('data'))->pluck('number')->all();
+        $this->assertSame(['201'], $free); // 101 and 102 are clean and empty, but booking one would be refused
+        $this->postJson('/api/v1/front-desk/walk-in', [
+            'branch_id' => $this->branch->id, 'stay_type' => 'nightly', 'check_out' => '2026-11-13', 'guest_id' => $this->guest->id,
+            'rooms' => [['room_type_id' => $this->standard->id, 'room_id' => $this->rooms['101']]],
+            'payment' => ['payment_method_id' => $this->cash, 'amount' => '2300'],
+        ])->assertJsonValidationErrors('rooms');
+    }
+
+    public function test_a_charge_type_priced_in_dollars_goes_on_the_bill_in_birr(): void
+    {
+        $taxi = $this->inHotel(fn () => ChargeType::create(['name' => 'Airport taxi', 'default_price' => '20', 'currency' => 'USD', 'is_active' => true, 'is_quick' => true, 'sort_order' => 1])->id);
+        $this->at('2026-11-12 16:00');
+        $id = $this->openStay(); // room 101
+        $room = $this->rooms['101'];
+
+        // No USD rate yet: a clear message, and the form gets no price to fill in.
+        $this->postJson("/api/v1/front-desk/rooms/$room/charges", ['charge_type_id' => $taxi])->assertJsonValidationErrors('currency');
+        $this->assertNull(collect($this->getJson('/api/v1/charge-types')->json('data'))->firstWhere('id', $taxi)['bill_price']);
+
+        $this->actingAs($this->admin)->postJson('/api/v1/settings/currencies', ['code' => 'USD', 'symbol' => '$'])->assertCreated();
+        $this->postJson('/api/v1/settings/exchange-rates', ['from_currency' => 'USD', 'rate' => '155'])->assertCreated();
+        $type = collect($this->getJson('/api/v1/charge-types')->json('data'))->firstWhere('id', $taxi);
+        $this->assertSame(['20.00', 'USD', '3100.00', 'ETB'], [$type['default_price'], $type['currency'], $type['bill_price'], $type['bill_currency']]);
+
+        // Quick button: 20 USD = 3100 ETB, not 20 ETB. (The bill's "Add charge" form fills in bill_price.)
+        $this->postJson("/api/v1/front-desk/rooms/$room/charges", ['charge_type_id' => $taxi])->assertCreated()->assertJsonPath('data.amount', '3100.00');
+        // A price typed by hand is in the bill's currency, as before.
+        $this->postJson("/api/v1/front-desk/rooms/$room/charges", ['charge_type_id' => $taxi, 'unit_price' => '2500'])->assertCreated()->assertJsonPath('data.amount', '2500.00');
+        $this->assertSame('7600.00', $this->invoice($id)['subtotal']); // 2000 + 3100 + 2500
     }
 
     public function test_quick_check_in_with_name_and_phone_and_a_reminder_for_the_rest(): void

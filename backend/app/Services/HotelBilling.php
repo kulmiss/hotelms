@@ -31,7 +31,7 @@ class HotelBilling
         $start = $ends && $ends->gte($today) ? $ends->copy()->addDay() : $today;
         $months = $hotel->billing_cycle === 'yearly' ? 12 : 1;
 
-        return [$start, $start->copy()->addMonthsNoOverflow($months)->subDay()];
+        return [$start, Subscriptions::periodEnd($start, $months)];
     }
 
     public function issue(Hotel $hotel, ?User $by = null, bool $email = true): HotelInvoice

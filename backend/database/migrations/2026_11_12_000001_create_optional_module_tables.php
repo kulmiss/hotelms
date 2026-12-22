@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Database\Indexes;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -110,10 +111,8 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('users', function (Blueprint $table) {
-            $table->dropIndex(['hotel_id', 'attendance_pin']);
-            $table->dropColumn('attendance_pin');
-        });
+        Indexes::drop('users', ['hotel_id', 'attendance_pin']);
+        Schema::table('users', fn (Blueprint $table) => $table->dropColumn('attendance_pin'));
         Schema::table('payments', function (Blueprint $table) {
             $table->dropForeign(['cashier_session_id']);
         });

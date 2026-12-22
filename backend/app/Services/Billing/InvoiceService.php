@@ -48,7 +48,7 @@ class InvoiceService
                 foreach ($rr->rates as $rate) {
                     $this->line($invoice, [
                         'type' => 'room',
-                        'description' => trim(($rr->room ? 'Room '.$rr->room->number.' · ' : '').($rr->roomType?->name ?? '').' · '.$rate->label),
+                        'description' => trim(($rr->room ? 'Room '.$rr->room->number.' · ' : '').($rr->roomType?->name ?? '').' · '.$rate->label.($rate->rule_name ? ' ('.$rate->rule_name.')' : '')), // per-night price and why
                         'unit_price' => (string) $rate->amount,
                         'service_date' => $rate->date->toDateString(),
                         'reservation_room_id' => $rr->id,
@@ -75,6 +75,32 @@ class InvoiceService
 
             return $this->recalc($invoice);
         });
+    }
+
+    /**
+     * The bill a room's charges go on: the room's own bill when the bill was split per room
+     * (like quick charges, decision 43), else the booking's bill.
+     */
+    public function forRoom(Reservation $reservation, ReservationRoom $rr, ?User $user): Invoice
+    {
+        return $reservation->invoices()->where('status', '!=', 'void')->where('reservation_room_id', $rr->id)->orderBy('id')->first()
+            ?? $this->openFor($reservation, $user);
+    }
+
+    /**
+     * Take a room's lines of one type off every open bill of the booking (a split bill holds the room's lines
+     * on its own bill). Returns the bills that changed, to recalc.
+     *
+     * @return list<Invoice>
+     */
+    public function removeRoomLines(Reservation $reservation, ReservationRoom $rr, string $type, string $fromDate): array
+    {
+        $items = InvoiceItem::whereIn('invoice_id', $reservation->invoices()->where('status', '!=', 'void')->pluck('id'))
+            ->where('reservation_room_id', $rr->id)->where('type', $type)->where('service_date', '>=', $fromDate)->get();
+        $bills = $items->pluck('invoice_id')->unique()->values();
+        $items->each->delete();
+
+        return Invoice::whereIn('id', $bills)->get()->all();
     }
 
     /**
@@ -150,13 +176,29 @@ class InvoiceService
             'type' => 'extra',
             'description' => ($data['description'] ?? '') ?: ($chargeType?->name ?? 'Extra'),
             'quantity' => (string) ($data['quantity'] ?? '1'),
-            'unit_price' => (string) ($data['unit_price'] ?? $chargeType?->default_price ?? '0'),
+            'unit_price' => (string) ($data['unit_price'] ?? ($chargeType ? $this->chargeTypePrice($chargeType, (string) $invoice->currency) : null) ?? '0'),
             'charge_type_id' => $chargeType?->id,
             'reservation_room_id' => $data['reservation_room_id'] ?? null,
             'service_date' => $data['service_date'] ?? HotelClock::now($invoice->hotel)->toDateString(),
         ], $user);
 
         return $this->recalc($invoice);
+    }
+
+    /**
+     * A charge type's price in the bill's currency (a type priced in USD is converted with today's rate).
+     * Null when the type has no price ("type the amount").
+     */
+    public function chargeTypePrice(ChargeType $type, string $currency): ?string
+    {
+        if ($type->default_price === null) {
+            return null;
+        }
+        $currency = strtoupper($currency);
+
+        return $type->currency === null || strtoupper((string) $type->currency) === $currency
+            ? Money::round((string) $type->default_price)
+            : Money::mul((string) $type->default_price, app(CurrencyConverter::class)->rate(strtoupper((string) $type->currency), $currency));
     }
 
     /** Remove a line added by mistake (not room nights; those follow the stay). */
@@ -241,7 +283,7 @@ class InvoiceService
                 $result[] = $new;
             }
             // Discounts of the whole booking are shared by room value.
-            $this->spreadDiscounts($invoice, collect($result)->slice(1)->all(), $user);
+            $this->spreadDiscounts($invoice, collect($result)->slice(1)->values()->all(), $user); // keys 0..n (values() matters)
 
             return array_map(fn (Invoice $i) => $this->recalc($i), $result);
         });
@@ -295,6 +337,7 @@ class InvoiceService
         if ($discounts->isEmpty()) {
             return;
         }
+        $others = array_values($others);
         $roomValue = fn (Invoice $i) => Money::sum($i->items()->where('type', '!=', 'discount')->pluck('amount')->map(fn ($v) => (string) $v));
         $all = array_merge([$from], $others);
         $values = array_map($roomValue, $all);

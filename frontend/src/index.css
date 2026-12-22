@@ -2,6 +2,25 @@
 @import 'tw-animate-css';
 @import '@fontsource-variable/inter';
 
+/* Amharic (Ge'ez script): Noto Sans Ethiopic, SIL OFL (public/fonts/OFL-noto-sans-ethiopic.txt).
+   unicode-range = the browser downloads it only when Ethiopic letters are on the page. */
+@font-face {
+  font-family: 'Noto Sans Ethiopic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(/fonts/noto-sans-ethiopic-400.woff2) format('woff2');
+  unicode-range: U+1200-137F;
+}
+@font-face {
+  font-family: 'Noto Sans Ethiopic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500 700;
+  src: url(/fonts/noto-sans-ethiopic-600.woff2) format('woff2');
+  unicode-range: U+1200-137F;
+}
+
 /* Dark mode is controlled by the .dark class on <html> (see lib/theme.tsx). */
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -35,6 +54,8 @@
   --accent-soft: #f0fdfa;
   --accent-text: #0f766e;
   --on-accent: #ffffff;
+  /* Text on the accent at 70% (forecast heat map): best of white / black on that mix (lib/brand.tsx sets it for a brand colour). */
+  --on-accent-mid: #000000;
   --ok-bg: #f0fdf4;
   --ok-text: #15803d;
   --warn-bg: #fffbeb;
@@ -79,6 +100,7 @@
   --accent-soft: rgb(20 184 166 / 0.1);
   --accent-text: #2dd4bf;
   --on-accent: #042f2e;
+  --on-accent-mid: #042f2e;
   --ok-bg: rgb(34 197 94 / 0.1);
   --ok-text: #4ade80;
   --warn-bg: rgb(245 158 11 / 0.1);
@@ -120,6 +142,7 @@
   --color-accent-soft: var(--accent-soft);
   --color-accent-text: var(--accent-text);
   --color-on-accent: var(--on-accent);
+  --color-on-accent-mid: var(--on-accent-mid);
   --color-ok-bg: var(--ok-bg);
   --color-ok-text: var(--ok-text);
   --color-warn-bg: var(--warn-bg);
@@ -166,7 +189,7 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Inter Variable', 'Noto Sans Ethiopic', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   /* Controls: 36px with a mouse, 44px on touch screens (see :root below). */
   --spacing-touch: var(--touch);
   --animate-page-in: page-in 200ms ease-out both;

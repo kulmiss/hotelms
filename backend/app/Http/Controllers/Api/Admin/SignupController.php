@@ -28,17 +28,17 @@ class SignupController extends Controller
         ]);
     }
 
-    public function approve(Request $request, int $id): JsonResponse
+    public function approve(Request $request, string $id): JsonResponse
     {
-        $hotel = $this->signup->approve(Hotel::findOrFail($id), $request->user());
+        $hotel = $this->signup->approve(Hotel::findOrFail(ctype_digit($id) ? $id : 0), $request->user());
 
         return response()->json(['data' => $this->present($hotel, null), 'message' => "{$hotel->name} is approved. We emailed the owner."]);
     }
 
-    public function reject(Request $request, int $id): JsonResponse
+    public function reject(Request $request, string $id): JsonResponse
     {
         $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']]);
-        $hotel = $this->signup->reject(Hotel::findOrFail($id), $request->user(), $data['reason']);
+        $hotel = $this->signup->reject(Hotel::findOrFail(ctype_digit($id) ? $id : 0), $request->user(), $data['reason']);
 
         return response()->json(['data' => $this->present($hotel, null), 'message' => "{$hotel->name} is refused. We emailed the owner."]);
     }

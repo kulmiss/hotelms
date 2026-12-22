@@ -56,7 +56,7 @@ class ApprovalController extends Controller
                 abort_unless($user->hasPermission('payments.refund'), 403, 'You may not give refunds.');
                 $data = $request->validate(['payment_method_id' => ['required', 'integer'], 'reference' => ['nullable', 'string', 'max:100']]);
                 $reservation = Reservation::findOrFail($approval->payload['reservation_id']);
-                app(ReservationService::class)->recordPayment($reservation, [
+                app(ReservationService::class)->refundAcrossBills($reservation, [
                     'type' => 'refund', 'payment_method_id' => $data['payment_method_id'], 'amount' => $approval->payload['amount'],
                     'currency' => $approval->payload['currency'], 'reference' => $data['reference'] ?? null, 'refund_reason' => 'Cancelled booking (approved refund)',
                 ], $user);

@@ -1,4 +1,5 @@
 import { useEffect, type ImgHTMLAttributes } from 'react'
+import { mixHex, readableOn } from './color'
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { cn } from './cn'
@@ -51,10 +52,14 @@ export function onColor(hex: string): string {
   return lum > 0.4 ? '#0a0a0a' : '#ffffff'
 }
 
+/** The card colour in dark mode (index.css --surface), for colours drawn over it. */
+const DARK_SURFACE = '#0b1221'
+
 /** CSS that turns the brand colour into the app's accent tokens (light and dark). */
 export function brandCss(color: string): string {
-  return `:root{--accent:${color};--accent-hover:color-mix(in oklab,${color} 85%,black);--accent-soft:color-mix(in oklab,${color} 8%,white);--accent-text:color-mix(in oklab,${color} 90%,black);--on-accent:${onColor(color)};--room-occupied:${color}}
-.dark{--accent:color-mix(in oklab,${color} 70%,white);--accent-hover:color-mix(in oklab,${color} 55%,white);--accent-soft:color-mix(in oklab,${color} 15%,transparent);--accent-text:color-mix(in oklab,${color} 55%,white);--on-accent:#0a0a0a;--room-occupied:color-mix(in oklab,${color} 70%,white)}`
+  const darkAccent = mixHex(color, '#ffffff', 0.7)
+  return `:root{--accent:${color};--accent-hover:color-mix(in oklab,${color} 85%,black);--accent-soft:color-mix(in oklab,${color} 8%,white);--accent-text:color-mix(in oklab,${color} 90%,black);--on-accent:${onColor(color)};--on-accent-mid:${readableOn(mixHex(color, '#ffffff', 0.7))};--room-occupied:${color}}
+.dark{--accent:color-mix(in oklab,${color} 70%,white);--accent-hover:color-mix(in oklab,${color} 55%,white);--accent-soft:color-mix(in oklab,${color} 15%,transparent);--accent-text:color-mix(in oklab,${color} 55%,white);--on-accent:#0a0a0a;--on-accent-mid:${readableOn(mixHex(darkAccent, DARK_SURFACE, 0.7))};--room-occupied:color-mix(in oklab,${color} 70%,white)}`
 }
 
 /** Applies the branding to the whole app: colours, tab title and icon. */

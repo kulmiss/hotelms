@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Database\Indexes;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -19,9 +20,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('reservation_room_rates', fn (Blueprint $t) => $t->dropIndex('rrr_date_label'));
-        Schema::table('invoice_items', fn (Blueprint $t) => $t->dropIndex('ii_hotel_date_type'));
-        Schema::table('invoices', fn (Blueprint $t) => $t->dropIndex('inv_hotel_branch_issued'));
-        Schema::table('payments', fn (Blueprint $t) => $t->dropIndex('pay_hotel_branch_paid'));
-        Schema::table('reservations', fn (Blueprint $t) => $t->dropIndex('res_hotel_created'));
+        Indexes::drop('invoice_items', 'ii_hotel_date_type');
+        Indexes::drop('invoices', 'inv_hotel_branch_issued');
+        Indexes::drop('payments', 'pay_hotel_branch_paid');
+        Indexes::drop('reservations', 'res_hotel_created');
     }
 };

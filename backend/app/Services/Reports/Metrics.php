@@ -77,7 +77,8 @@ class Metrics
     {
         return DB::table('invoice_items as it')
             ->join('invoices as inv', 'inv.id', '=', 'it.invoice_id')
-            ->where('inv.hotel_id', $this->hotel->id)->whereIn('inv.branch_id', $this->branchIds)
+            // it.hotel_id too: MySQL then reads the hotel's items by date (index ii_hotel_date_type), not every item.
+            ->where('it.hotel_id', $this->hotel->id)->where('inv.hotel_id', $this->hotel->id)->whereIn('inv.branch_id', $this->branchIds)
             ->where('inv.status', '!=', 'void');
     }
 
@@ -122,7 +123,7 @@ class Metrics
         ['room' => $room, 'extras' => $extras, 'fees' => $fees, 'discounts' => $discounts, 'cancellation_fees' => $cancelFees, 'revenue' => $revenue] = $this->revenueParts($from, $to);
 
         $tax = Money::round((string) DB::table('invoice_item_taxes as t')->join('invoice_items as it', 'it.id', '=', 't.invoice_item_id')
-            ->join('invoices as inv', 'inv.id', '=', 'it.invoice_id')->where('inv.hotel_id', $this->hotel->id)->whereIn('inv.branch_id', $this->branchIds)
+            ->join('invoices as inv', 'inv.id', '=', 'it.invoice_id')->where('it.hotel_id', $this->hotel->id)->where('inv.hotel_id', $this->hotel->id)->whereIn('inv.branch_id', $this->branchIds)
             ->where('inv.status', '!=', 'void')->where('t.is_inclusive', false)->whereBetween('it.service_date', [$from, $to])->sum('t.amount') ?: '0');
 
         $paid = $this->payments()->whereBetween('paid_at', [$this->utc($from), $this->utc($to)->addDay()])
@@ -214,11 +215,14 @@ class Metrics
         $items = $this->items()->whereBetween('it.service_date', [$from, $to])
             ->selectRaw("it.service_date as d, SUM(CASE WHEN it.type = 'room' THEN it.amount ELSE 0 END) as room, SUM(it.amount) as total")
             ->groupBy('it.service_date')->get()->keyBy('d');
+        // Cancellation fees count on the day of the cancellation, as in the Revenue total (kpis).
+        $cancelFees = $this->reservations()->whereIn('status', ['cancelled', 'no_show'])->where('cancelled_at', '>=', $this->utc($from))->where('cancelled_at', '<', $this->utc($to)->addDay())
+            ->selectRaw($this->localDate('cancelled_at').' as d, SUM(cancellation_fee) as t')->groupByRaw($this->localDate('cancelled_at'))->pluck('t', 'd');
         $pay = $this->payments()->whereBetween('paid_at', [$this->utc($from), $this->utc($to)->addDay()])
             ->selectRaw($this->localDate('paid_at')." as d, SUM(CASE WHEN type = 'refund' THEN -amount_in_base ELSE amount_in_base END) as t")
             ->groupByRaw($this->localDate('paid_at'))->pluck('t', 'd');
 
-        return array_map(function (string $d) use ($rooms, $nights, $items, $pay) {
+        return array_map(function (string $d) use ($rooms, $nights, $items, $pay, $cancelFees) {
             $n = (int) ($nights[$d] ?? 0);
             $room = Money::round((string) ($items[$d]->room ?? '0'));
 
@@ -228,7 +232,7 @@ class Metrics
                 'occupancy' => $rooms > 0 ? round($n / $rooms * 100, 1) : 0.0,
                 'room_revenue' => $room,
                 'adr' => $n > 0 ? Money::round(bcdiv($room, (string) $n, 4)) : '0.00',
-                'revenue' => Money::round((string) ($items[$d]->total ?? '0')),
+                'revenue' => Money::add(Money::round((string) ($items[$d]->total ?? '0')), Money::round((string) ($cancelFees[$d] ?? '0'))),
                 'payments' => Money::round((string) ($pay[$d] ?? '0')),
             ];
         }, self::days($from, $to));
@@ -300,7 +304,7 @@ class Metrics
     public function tax(string $from, string $to): array
     {
         return DB::table('invoice_item_taxes as t')->join('invoice_items as it', 'it.id', '=', 't.invoice_item_id')->join('invoices as inv', 'inv.id', '=', 'it.invoice_id')
-            ->where('inv.hotel_id', $this->hotel->id)->whereIn('inv.branch_id', $this->branchIds)->where('inv.status', '!=', 'void')
+            ->where('it.hotel_id', $this->hotel->id)->where('inv.hotel_id', $this->hotel->id)->whereIn('inv.branch_id', $this->branchIds)->where('inv.status', '!=', 'void')
             ->whereBetween('it.service_date', [$from, $to])
             ->selectRaw('t.name, t.rate, t.is_inclusive, SUM(it.amount) as base, SUM(t.amount) as tax, COUNT(DISTINCT inv.id) as invoices')
             ->groupBy('t.name', 't.rate', 't.is_inclusive')->orderBy('t.name')->get()

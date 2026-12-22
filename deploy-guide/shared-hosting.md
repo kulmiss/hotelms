@@ -704,7 +704,7 @@ scroll to the end. The last lines say what went wrong.
 | Log: `The stream or file "…/storage/logs/laravel-….log" could not be opened in append mode: Failed to open stream: Permission denied` | PHP cannot write to `storage`. | F3: `storage` and `bootstrap/cache` folders 755 (CHECK: 775 on some hosts). Never 777. |
 | **Blank white page** or the cPanel "default page" | The document root is wrong, or `app.html` is missing. | C3: document root must end in `hotelms/public`. Check that `hotelms/public/app.html` exists. |
 | A **list of files** or the text of `index.php` | Document root points at `hotelms` instead of `hotelms/public`, or PHP is off for the domain. | C3 and C1. |
-| Signed out at once / "419" / "CSRF token mismatch" / sign-in does nothing | `SESSION_DOMAIN` / `SANCTUM_STATEFUL_DOMAINS` not exactly `<YOUR_DOMAIN>`, or the site is opened with `http://`. | E3 and H2. Then `php artisan optimize`. |
+| Signed out at once / "419" / "CSRF token mismatch" / sign-in does nothing / "Signing in does not work from this web address" | `SESSION_DOMAIN` / `SANCTUM_STATEFUL_DOMAINS` not exactly `<YOUR_DOMAIN>` (opened with `www.`? list both, comma-separated), or the site is opened with `http://`. | E3 and H2. Then `php artisan optimize`. |
 | Help → How to use: pictures missing | The package is older than 9 Nov 2026 (before the fix in `deploy/package.sh`). | Build a new package (Part B), then update (Part J). |
 | Uploaded hotel logo does not show | `public/storage` link missing (or `symlink()` disabled by the host). | F1 `php artisan storage:link`. If it fails: ask the host to allow `symlink()` (CHECK). |
 | "The file failed to upload." / upload stops | PHP upload limits. | C2. |

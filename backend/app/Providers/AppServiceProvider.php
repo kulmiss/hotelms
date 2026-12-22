@@ -18,6 +18,7 @@ use App\Services\Notify\MailSettings;
 use App\Services\PlatformPermissions;
 use App\Services\Security\SecurityLog;
 use App\Services\Switches;
+use App\Support\GuestThrottleKey;
 use App\Support\Tenancy\TenantContext;
 use App\Support\TrustedProxies;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -62,6 +63,11 @@ class AppServiceProvider extends ServiceProvider
         // live screens poll every few seconds – far below this. One stolen session cannot pull data endlessly.
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(300)->by('api|'.($request->user()?->id ?? $request->ip()))
             ->response(fn () => response()->json(['message' => 'Too many requests in a short time. Wait a minute and try again.', 'code' => 'too_many'], 429)));
+        // Public pages (booking page, feedback link): 60 a minute per network (a keyed hash, no address kept).
+        // Calendar links: Airbnb, Booking.com… poll many rooms from one address, so 30 a minute per link instead.
+        RateLimiter::for('public-page', fn (Request $request) => $request->is('ical/*')
+            ? Limit::perMinute(30)->by('ical|'.hash('sha256', $request->path()))
+            : Limit::perMinute(60)->by(GuestThrottleKey::for('page', $request)));
         // Hotel sign-up (no captcha, no cookies): 5 an hour and 20 a day from one address.
         RateLimiter::for('signup', fn (Request $request) => [
             Limit::perHour(5)->by('signup|'.$request->ip()),

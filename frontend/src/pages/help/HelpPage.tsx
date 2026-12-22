@@ -1,5 +1,5 @@
 import { dateTime } from '@/lib/format'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { ChevronDownIcon, PlusIcon } from 'lucide-react'
@@ -14,6 +14,7 @@ import { ApiError } from '@/lib/api'
 import { useMe } from '@/lib/auth'
 import { useBrand } from '@/lib/brand'
 import { guideFor, guidePicture } from '@/lib/guides'
+import { loadGuide } from '@/i18n'
 import { useCan } from '@/lib/hotel'
 import { Tabs } from '@/components/ui/Tabs'
 import { cn } from '@/lib/cn'
@@ -24,10 +25,20 @@ const errorOf = (e: unknown) => (e instanceof ApiError ? e.message : e ? String(
 
 /** Help: "How to use" guides for the person's own work, and "Ask us" (questions to HotelMS, answered in Super Admin → Support). */
 export function HelpPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const brand = useBrand()
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') === 'ask' ? 'ask' : 'guide'
+  // The guide texts are a separate download (only this page uses them).
+  const [ready, setReady] = useState<string | null>(null)
+  useEffect(() => {
+    let on = true
+    void loadGuide(i18n.language).then(() => on && setReady(i18n.language))
+    return () => {
+      on = false
+    }
+  }, [i18n.language])
+  if (ready !== i18n.language) return <p className="text-sm text-muted">{t('common.loading')}</p>
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">

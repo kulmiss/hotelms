@@ -119,7 +119,7 @@ function MyShift({ shift }: { shift: CashierSession }) {
               <span>
                 {localTime(p.paid_at)} · {t(`reservations.paymentTypes.${p.type}`)}
                 {p.reservation && (
-                  <Link to={`/reservations/${p.reservation.id}`} className="tap-link text-accent-text">
+                  <Link to={`/reservations/${p.reservation.id}`} className="tap-link text-accent-text underline underline-offset-2">
                     {' '}
                     · {p.reservation.code}
                   </Link>

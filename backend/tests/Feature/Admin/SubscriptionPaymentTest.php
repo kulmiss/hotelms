@@ -4,7 +4,9 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Hotel;
 use App\Models\Plan;
+use App\Models\SubscriptionPayment;
 use App\Models\User;
+use App\Services\HotelBilling;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
@@ -61,6 +63,30 @@ class SubscriptionPaymentTest extends TestCase
         $this->pay($hotel, ['billing_cycle' => 'yearly', 'amount' => '20000.00'])->assertCreated()
             ->assertJsonPath('hotel.subscription_ends_at', '2027-11-30')
             ->assertJsonPath('data.months', 12);
+    }
+
+    public function test_paying_during_the_trial_starts_after_the_trial_and_pays_its_invoice(): void
+    {
+        $hotel = Hotel::factory()->create(['status' => 'trial', 'trial_ends_at' => '2026-11-15', 'subscription_ends_at' => null, 'plan_id' => $this->plan->id, 'billing_cycle' => 'monthly']);
+        $invoice = app(HotelBilling::class)->issue($hotel, null, false); // a week before the trial ends
+        $this->assertSame('2026-11-16', $invoice->period_start->toDateString());
+
+        // Paid early: the trial days are kept, and the invoice for that period is paid.
+        $this->pay($hotel)->assertCreated()->assertJsonPath('hotel.subscription_ends_at', '2026-12-15');
+        $this->assertSame('2026-11-16', substr((string) SubscriptionPayment::latest('id')->value('period_start'), 0, 10));
+        $this->assertSame('paid', $invoice->fresh()->status);
+    }
+
+    public function test_a_period_starting_on_the_31st_loses_no_days(): void
+    {
+        $hotel = Hotel::factory()->create(['subscription_ends_at' => '2027-01-30', 'plan_id' => $this->plan->id, 'billing_cycle' => 'monthly']);
+        // 31 Jan + one month: there is no 31 Feb, so it runs to the end of February (not 27 Feb).
+        $this->assertSame(['2027-01-31', '2027-02-28'], array_map(fn ($d) => $d->toDateString(), app(HotelBilling::class)->nextPeriod($hotel)));
+        $this->pay($hotel)->assertCreated()->assertJsonPath('hotel.subscription_ends_at', '2027-02-28');
+        $this->pay($hotel->fresh())->assertCreated()->assertJsonPath('hotel.subscription_ends_at', '2027-03-31');
+        // A normal date keeps its day: 10 Jan → 9 Feb.
+        $other = Hotel::factory()->create(['subscription_ends_at' => '2027-01-09']);
+        $this->pay($other)->assertCreated()->assertJsonPath('hotel.subscription_ends_at', '2027-02-09');
     }
 
     public function test_quote_uses_the_plan_minimum_until_rooms_exist(): void

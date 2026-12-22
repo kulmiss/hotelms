@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { CircleAlert, CircleCheck } from 'lucide-react'
 import { cn } from '@/lib/cn'
 
@@ -17,6 +17,14 @@ export function Tabs({
   label: string
 }) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({})
+  // aria-controls only on the open tab, and only when its <TabPanel> is on the page (screen readers: no link to nothing).
+  useLayoutEffect(() => {
+    for (const [key, el] of Object.entries(refs.current)) {
+      if (!el) continue
+      if (key === active && document.getElementById(`panel-${key}`)) el.setAttribute('aria-controls', `panel-${key}`)
+      else el.removeAttribute('aria-controls')
+    }
+  })
 
   function onKey(e: KeyboardEvent, index: number) {
     const delta = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
@@ -46,7 +54,6 @@ export function Tabs({
             type="button"
             id={`tab-${item.key}`}
             aria-selected={selected}
-            aria-controls={`panel-${item.key}`}
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(item.key)}
             onKeyDown={(e) => onKey(e, i)}

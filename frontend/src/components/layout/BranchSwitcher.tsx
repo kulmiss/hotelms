@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ChevronsUpDown } from 'lucide-react'
 import {
@@ -35,14 +36,18 @@ export function BranchSwitcher() {
     </>
   )
 
-  // No branches (Super Admin): just the brand.
+  // No branches (Super Admin): the brand, as a link home (like a logo; also keeps it reachable for screen readers).
   if (branches.length === 0) {
     return (
-      <SidebarMenu>
-        <SidebarMenuItem>
-          <div className="flex h-12 items-center gap-2 overflow-hidden rounded-md p-2 text-sm group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-0!">{title}</div>
-        </SidebarMenuItem>
-      </SidebarMenu>
+      <nav aria-label={brand.name}>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton size="lg" asChild>
+              <Link to={me.data?.user.is_super_admin && !me.data.hotel ? '/admin' : '/'}>{title}</Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </nav>
     )
   }
 
@@ -51,8 +56,10 @@ export function BranchSwitcher() {
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <SidebarMenuButton size="lg" aria-label={t('topbar.chooseBranch', { branch: current?.name ?? '' })} className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
+            <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
               {title}
+              {/* The name read out starts with the words on the button (WCAG 2.5.3, voice control). */}
+              <span className="sr-only">{t('topbar.chooseBranch', { branch: current?.name ?? '' })}</span>
               <ChevronsUpDown aria-hidden className="ms-auto" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>

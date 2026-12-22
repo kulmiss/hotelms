@@ -1,6 +1,8 @@
-import { screen } from '@testing-library/react'
-import { onlineManager, QueryClient } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, renderHook, screen, waitFor } from '@testing-library/react'
+import { createElement, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useLogin } from '@/lib/auth'
 import { ApiError, post } from '@/lib/api'
 import { startOfflineCopy, wipeOfflineCopy } from '@/lib/offline'
 import { makeMe, mockApi } from './mockApi'
@@ -49,6 +51,24 @@ describe('offline mode', () => {
     offline.mockRestore()
 
     wipeOfflineCopy()
+    expect(localStorage.getItem('hms_offline:7')).toBeNull()
+  })
+
+  it('forgets the last person on a new sign-in (their session ended without signing out)', async () => {
+    mockApi({ 'GET /sanctum/csrf-cookie': { body: {} }, 'POST /auth/login': { body: { user: { id: 8 } } }, 'GET /me': { body: makeMe({ id: 8 }) } })
+    localStorage.setItem('hms_offline:7', '[{"key":["desk","board"],"data":{"x":1},"at":1}]')
+    localStorage.setItem('hms_offline:user', '7')
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    qc.setQueryData(['reservations', 'list', {}], { data: ['someone else'] })
+    qc.setQueryData(['branding'], { name: 'Hotel' })
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: qc }, children)
+    const { result } = renderHook(() => useLogin(), { wrapper })
+    await act(async () => {
+      result.current.mutate({ email: 'b@x.et', password: 'secret12345', remember: false })
+    })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(qc.getQueryData(['reservations', 'list', {}])).toBeUndefined()
+    expect(qc.getQueryData(['branding'])).toMatchObject({ name: 'Hotel' })
     expect(localStorage.getItem('hms_offline:7')).toBeNull()
   })
 

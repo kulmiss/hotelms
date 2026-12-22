@@ -196,7 +196,7 @@ describe('room board filters on a phone (P19)', () => {
     mockApi({ 'GET /me': { body: makeMe({}, ['frontdesk.view', 'rooms.change_status']) }, 'GET /front-desk/board': { body: board }, 'GET /front-desk/today': { body: { arrivals: [], departures: [], in_house: [] } } })
     renderApp('/rooms')
 
-    expect(await screen.findByRole('button', { name: 'Room 102, Dirty' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Room 102 .*Dirty$/ })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Room board' })).toBeInTheDocument() // main navigation, not a filter
     expect(screen.getByRole('searchbox', { name: 'Room or guest' })).toBeInTheDocument()
     expect(filtersButton()).toHaveAttribute('aria-expanded', 'false')

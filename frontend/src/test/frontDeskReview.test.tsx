@@ -36,7 +36,7 @@ describe('front desk review (part 1)', () => {
     mockApi({ 'GET /me': { body: makeMe({}, DESK) }, 'GET /front-desk/board': { body: board }, 'GET /front-desk/today': { body: today }, 'GET /front-desk/quick-charges': { body: { rooms: [], buttons: [] } } })
     renderApp('/rooms')
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Room 101, Occupied' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Room 101 .*, Occupied$/ }))
     const panel = (await screen.findByRole('heading', { name: /Room 101/ })).closest('.panel') as HTMLElement
     expect(within(panel).getByRole('link', { name: 'Check out' })).toHaveAttribute('href', '/reservations/9?action=check-out')
     expect(within(panel).getByRole('link', { name: 'Stay details' })).toHaveAttribute('href', '/reservations/9')
