@@ -121,7 +121,7 @@ function Row({ label, value }: { label: string; value: string | number }) {
 type Forecast = { rooms: number; days: { date: string; room_nights: number; occupancy: number; usual_occupancy: number; room_revenue: string; arrivals: number; season: string | null }[]; pickup: { date: string; bookings: number; room_nights: number }[]; currency: string }
 
 /** Colour for a day by how full it is (heatmap). */
-const heat = (occ: number) => (occ >= 90 ? 'bg-accent text-on-accent' : occ >= 70 ? 'bg-accent/70 text-on-accent' : occ >= 50 ? 'bg-accent/45' : occ >= 25 ? 'bg-accent/25' : occ > 0 ? 'bg-accent/10' : 'bg-sunken')
+const heat = (occ: number) => (occ >= 90 ? 'bg-accent text-on-accent' : occ >= 70 ? 'bg-accent/70 text-on-accent-mid' : occ >= 50 ? 'bg-accent/45' : occ >= 25 ? 'bg-accent/25' : occ > 0 ? 'bg-accent/10' : 'bg-sunken')
 
 export function ForecastReport({ branchId }: { branchId?: number | null }) {
   const { t } = useTranslation()
@@ -138,7 +138,7 @@ export function ForecastReport({ branchId }: { branchId?: number | null }) {
         <div className="grid items-start grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
           <Card className="flex flex-col gap-3">
             <h3 className="text-sm font-semibold">{t('insights.next90')}</h3>
-            <div className="grid grid-cols-7 gap-1" role="grid" aria-label={t('insights.next90')}>
+            <div className="grid grid-cols-7 gap-1" role="group" aria-label={t('insights.next90')}>
               {d.days.map((x) => (
                 <button
                   key={x.date}
@@ -520,7 +520,7 @@ export function AccountingReport({ f }: { f: ReportFilters }) {
         </a>
       </div>
       <p className="max-w-prose text-sm text-muted">{t('insights.journalHelp')}</p>
-      <Card className="p-0">
+      <Card className="overflow-x-auto p-0">
         <table className="w-full text-left text-sm">
           <thead>
             <tr>

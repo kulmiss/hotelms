@@ -399,11 +399,11 @@ function Payments({ f }: { f: ReportFilters }) {
         <span className="text-xl font-semibold tabular-nums">{money(d.total, d.currency)}</span>
       </Card>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card className="p-0">
+        <Card className="overflow-x-auto p-0">
           <h3 className="px-4 pt-4 text-sm font-semibold">{t('reports.byMethod')}</h3>
           <SimpleTable head={[t('reservations.method'), t('reports.count'), t('reservations.amount')]} rows={d.by_method.map((r) => [`${r.method} (${r.currency})`, r.count, money(r.amount, r.currency)])} />
         </Card>
-        <Card className="p-0">
+        <Card className="overflow-x-auto p-0">
           <h3 className="px-4 pt-4 text-sm font-semibold">{t('reports.byStaff')}</h3>
           <SimpleTable head={[t('cashier.person'), t('reports.count'), t('reservations.amount')]} rows={d.by_staff.map((r) => [r.name, r.count, money(r.amount, d.currency)])} />
         </Card>
@@ -457,7 +457,7 @@ function Tax({ f }: { f: ReportFilters }) {
   const d = q.data?.data
   if (!d) return null
   return (
-    <Card className="p-0">
+    <Card className="overflow-x-auto p-0">
       <h3 className="px-4 pt-4 text-sm font-semibold">{t('reports.taxForFiling')}</h3>
       <SimpleTable
         head={[t('settings.taxes.name'), t('reports.base'), t('reports.taxAmount'), t('reports.invoiceCount')]}
@@ -485,11 +485,11 @@ function Guests({ f }: { f: ReportFilters }) {
         </Card>
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card className="p-0">
+        <Card className="overflow-x-auto p-0">
           <h3 className="px-4 pt-4 text-sm font-semibold">{t('reports.nationalities')}</h3>
           <SimpleTable head={[t('guests.nationality'), t('nav.guests')]} rows={d.nationalities.map((n) => [n.nationality, n.guests])} />
         </Card>
-        <Card className="p-0">
+        <Card className="overflow-x-auto p-0">
           <h3 className="px-4 pt-4 text-sm font-semibold">{t('reports.topGuests')}</h3>
           <SimpleTable head={[t('guests.name'), t('reports.bills'), t('reports.spent')]} rows={d.top.map((g) => [g.name, g.bills, money(g.spent, d.currency)])} />
         </Card>
@@ -520,7 +520,7 @@ function Cancellations({ f }: { f: ReportFilters }) {
           </Card>
         ))}
       </div>
-      <Card className="p-0">
+      <Card className="overflow-x-auto p-0">
         <SimpleTable
           right={false}
           head={[t('reservations.code'), t('reservations.guest'), t('reservations.status'), t('reservations.reason'), t('reservations.form.checkIn'), t('reservations.cancellationFee')]}
@@ -552,7 +552,7 @@ function HousekeepingReport({ f }: { f: ReportFilters }) {
   const d = q.data?.data
   if (!d) return null
   return (
-    <Card className="p-0">
+    <Card className="overflow-x-auto p-0">
       <SimpleTable head={[t('cashier.person'), t('housekeeping.type'), t('reports.tasksDone'), t('reports.minutesEach')]} rows={d.rows.map((r) => [r.name, t(`housekeeping.types.${r.type}`), r.tasks, r.minutes ?? '—'])} />
     </Card>
   )

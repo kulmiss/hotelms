@@ -54,6 +54,8 @@
   --accent-soft: #f0fdfa;
   --accent-text: #0f766e;
   --on-accent: #ffffff;
+  /* Text on the accent at 70% (forecast heat map): best of white / black on that mix (lib/brand.tsx sets it for a brand colour). */
+  --on-accent-mid: #000000;
   --ok-bg: #f0fdf4;
   --ok-text: #15803d;
   --warn-bg: #fffbeb;
@@ -98,6 +100,7 @@
   --accent-soft: rgb(20 184 166 / 0.1);
   --accent-text: #2dd4bf;
   --on-accent: #042f2e;
+  --on-accent-mid: #042f2e;
   --ok-bg: rgb(34 197 94 / 0.1);
   --ok-text: #4ade80;
   --warn-bg: rgb(245 158 11 / 0.1);
@@ -139,6 +142,7 @@
   --color-accent-soft: var(--accent-soft);
   --color-accent-text: var(--accent-text);
   --color-on-accent: var(--on-accent);
+  --color-on-accent-mid: var(--on-accent-mid);
   --color-ok-bg: var(--ok-bg);
   --color-ok-text: var(--ok-text);
   --color-warn-bg: var(--warn-bg);
