@@ -18,19 +18,35 @@ class IcalParser
         // Unfold: a line that starts with a space or tab continues the one before.
         $text = preg_replace("/\r\n|\r/", "\n", $ics);
         $text = preg_replace("/\n[ \t]/", '', (string) $text);
-        if (! str_contains((string) $text, 'BEGIN:VCALENDAR')) {
+        // Names are case-insensitive (RFC 5545 §2): "begin:vevent" is the same as "BEGIN:VEVENT".
+        if (! str_contains(strtoupper((string) $text), 'BEGIN:VCALENDAR')) {
             throw new \InvalidArgumentException('This link does not return a calendar.');
         }
 
         $out = [];
         $event = null;
+        $inner = 0; // depth of a block inside the event (an alarm): its lines are not the event's
         foreach (explode("\n", (string) $text) as $line) {
-            if ($line === 'BEGIN:VEVENT') {
+            $marker = strtoupper(trim($line));
+            if ($marker === 'BEGIN:VEVENT') {
                 $event = [];
+                $inner = 0;
 
                 continue;
             }
-            if ($line === 'END:VEVENT') {
+            if ($event !== null && str_starts_with($marker, 'BEGIN:')) {
+                $inner++;
+
+                continue;
+            }
+            if ($event !== null && $inner > 0) {
+                if (str_starts_with($marker, 'END:')) {
+                    $inner--;
+                }
+
+                continue;
+            }
+            if ($marker === 'END:VEVENT') {
                 if ($event !== null && ($row = self::row($event, $timezone))) {
                     $out[] = $row;
                     if (count($out) >= self::MAX_EVENTS) {
