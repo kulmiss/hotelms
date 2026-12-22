@@ -36,6 +36,10 @@ export function useLogin() {
       return post<LoginResult>('/auth/login', input)
     },
     onSuccess: (r) => {
+      // A new sign-in (maybe another person, after the last one's session ended on this device): nothing of the
+      // last person stays in the app's memory or in the offline copy.
+      wipeOfflineCopy()
+      qc.removeQueries({ predicate: (q) => !['branding', 'me'].includes(String(q.queryKey[0])) })
       if (!r?.two_factor) void qc.invalidateQueries({ queryKey: ME_KEY })
     },
   })
