@@ -117,7 +117,8 @@ function StaffForm({ member }: { member?: StaffMember }) {
                 className={cn(
                   'flex cursor-pointer flex-col gap-1 rounded-lg p-4 border shadow-xs transition-colors',
                   String(r.id) === f.role_id ? 'border-primary bg-accent-soft ring-1 ring-primary' : 'hover:bg-sunken',
-                  (!editable || isSelf) && 'pointer-events-none opacity-70',
+                  // Read only: full-strength text (readable), no hover, and the radio is disabled (also for the keyboard).
+                  (!editable || isSelf) && 'pointer-events-none cursor-default',
                 )}
               >
                 <span className="flex items-center gap-3">
@@ -128,6 +129,7 @@ function StaffForm({ member }: { member?: StaffMember }) {
                     className="size-5"
                     value={r.id}
                     checked={String(r.id) === f.role_id}
+                    disabled={!editable || isSelf}
                     onChange={(e) => setF({ ...f, role_id: e.target.value })}
                   />
                   <span className="font-medium">{r.name}</span>

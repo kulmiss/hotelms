@@ -51,6 +51,17 @@ describe('team', () => {
     expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ name: 'Abebe', role_id: 3, branch_ids: [1] })
   })
 
+  it('shows your own role readable but not changeable, also with the keyboard', async () => {
+    const self = { id: 1, name: 'Meron Tesfaye', email: 'meron@sheger.test', phone: null, status: 'active', must_change_password: false, last_login_at: null, role: { id: 1, name: 'Hotel Admin', is_locked: true }, branches: [{ id: 1, name: 'Bole branch' }] }
+    mockApi({ 'GET /me': { body: makeMe() }, 'GET /roles': roles, 'GET /staff/1': { body: { data: self } } })
+    renderApp('/staff/1')
+    const admin = await screen.findByRole('radio', { name: 'Hotel Admin' })
+    expect(admin).toBeChecked()
+    expect(admin).toBeDisabled()
+    expect(screen.getByRole('radio', { name: 'Receptionist' })).toBeDisabled()
+    expect(admin.closest('label')).not.toHaveClass('opacity-70')
+  })
+
   it('shows roles with the locked Hotel Admin role', async () => {
     mockApi({ 'GET /me': { body: makeMe() }, 'GET /roles': roles })
     renderApp('/roles')
