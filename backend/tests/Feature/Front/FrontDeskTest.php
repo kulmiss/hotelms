@@ -741,6 +741,22 @@ class FrontDeskTest extends TestCase
         $this->assertSame('6440.00', $this->getJson("/api/v1/reservations/$id")->json('data.total'));
     }
 
+    public function test_paying_the_whole_balance_from_the_booking_pays_every_split_bill(): void
+    {
+        $id = $this->booked(2);
+        $this->at('2026-11-12 15:00');
+        $this->checkIn($id, ['101', '102'])->assertOk();
+        $this->postJson('/api/v1/invoices/'.$this->invoice($id)['id'].'/split')->assertOk();
+        $balance = $this->getJson("/api/v1/reservations/$id")->json('data.balance');
+        $this->assertSame('6440.00', $balance); // 2 × 4600 − 2760 deposit
+
+        // The booking screen offers the whole balance: it pays both bills, it is not "more than the guest owes".
+        $this->postJson("/api/v1/reservations/$id/payments", ['type' => 'payment', 'payment_method_id' => $this->cash, 'amount' => $balance])->assertCreated();
+        $bills = $this->getJson("/api/v1/reservations/$id")->json('data.invoices');
+        $this->assertSame(['paid', 'paid'], array_column($bills, 'status'));
+        $this->assertSame('0.00', $this->getJson("/api/v1/reservations/$id")->json('data.balance'));
+    }
+
     public function test_a_new_bill_after_a_void_keeps_the_payments(): void
     {
         $id = $this->booked();
