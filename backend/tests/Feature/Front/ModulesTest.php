@@ -271,6 +271,11 @@ class ModulesTest extends TestCase
         $this->assertNotContains($theirs->id, $names);
         $this->postJson('/api/v1/housekeeping/tasks', ['room_id' => $room, 'type' => 'inspection', 'priority' => 'normal', 'assigned_to' => $theirs->id])->assertJsonValidationErrors('assigned_to');
         $this->postJson('/api/v1/housekeeping/tasks', ['room_id' => $room, 'type' => 'inspection', 'priority' => 'normal', 'assigned_to' => $this->housekeeper->id])->assertCreated();
+
+        // Roster: Bole shifts are for Bole's people.
+        $shift = $this->postJson('/api/v1/shifts', ['branch_id' => $this->branch->id, 'name' => 'Morning', 'start_time' => '06:00', 'end_time' => '14:00'])->assertCreated()->json('data.id');
+        $this->postJson('/api/v1/shifts/roster', ['user_id' => $other->id, 'shift_id' => $shift, 'date' => '2026-11-13'])->assertJsonValidationErrors('user_id');
+        $this->postJson('/api/v1/shifts/roster', ['user_id' => $this->receptionist->id, 'shift_id' => $shift, 'date' => '2026-11-13'])->assertCreated();
     }
 
     public function test_module_screens_are_closed_when_switched_off(): void
