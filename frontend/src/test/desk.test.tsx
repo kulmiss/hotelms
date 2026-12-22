@@ -45,7 +45,7 @@ describe('front desk', () => {
     renderApp('/rooms')
 
     expect(await screen.findByText('Abebe Kebede')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Room 102, Dirty' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Room 102 .*Dirty$/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Mark Available' }))
     await waitFor(() => {
       const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/rooms/2/status'))
