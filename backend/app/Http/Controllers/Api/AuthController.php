@@ -71,6 +71,7 @@ class AuthController extends Controller
      */
     public function login(Request $request): JsonResponse
     {
+        $this->assertSignInAddress($request, 'email');
         $credentials = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
@@ -142,6 +143,7 @@ class AuthController extends Controller
     /** Second step: a code from the app or email, or a recovery code. */
     public function twoFactor(Request $request): JsonResponse
     {
+        $this->assertSignInAddress($request, 'code');
         $data = $request->validate(['code' => ['required', 'string', 'max:20']]);
         $user = $this->pendingUser($request);
 
@@ -283,5 +285,17 @@ class AuthController extends Controller
         }
 
         return $user;
+    }
+
+    /**
+     * Signing in keeps a session, which the server only starts for the app's own web addresses
+     * (SANCTUM_STATEFUL_DOMAINS). From another address (e.g. "www." when only the plain name is listed)
+     * say so clearly instead of failing with a server error.
+     */
+    private function assertSignInAddress(Request $request, string $field): void
+    {
+        if (! $request->hasSession()) {
+            throw ValidationException::withMessages([$field => 'Signing in does not work from this web address. Open the app from its usual address, or ask your HotelMS contact to add this address (SANCTUM_STATEFUL_DOMAINS).']);
+        }
     }
 }

@@ -24,6 +24,13 @@ describe('releases and what is new', () => {
     expect(fetchMock.mock.calls.some(([u, i]) => String(u).endsWith('/admin/releases/3/publish') && i?.method === 'POST')).toBe(true)
   })
 
+  it('shows the brand at the top of the Super Admin sidebar as a link home', async () => {
+    mockApi({ 'GET /me': { body: owner() }, 'GET /admin/releases': { body: { data: [] } } })
+    renderApp('/admin/releases')
+    const home = await screen.findByRole('link', { name: /HotelMS team/ })
+    expect(home).toHaveAttribute('href', '/admin')
+  })
+
   it('shows a dot until the person opens What’s new', async () => {
     mockApi({ 'GET /me': { body: makeMe() }, 'GET /dashboard': { body: { data: null } }, 'GET /whats-new': { body: { data: [note], version: '1.1.0' } } })
     renderApp('/whats-new')

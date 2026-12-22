@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ChevronsUpDown } from 'lucide-react'
 import {
@@ -35,12 +36,14 @@ export function BranchSwitcher() {
     </>
   )
 
-  // No branches (Super Admin): just the brand.
+  // No branches (Super Admin): the brand, as a link home (like a logo; also keeps it reachable for screen readers).
   if (branches.length === 0) {
     return (
       <SidebarMenu>
         <SidebarMenuItem>
-          <div className="flex h-12 items-center gap-2 overflow-hidden rounded-md p-2 text-sm group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-0!">{title}</div>
+          <SidebarMenuButton size="lg" asChild>
+            <Link to={me.data?.user.is_super_admin && !me.data.hotel ? '/admin' : '/'}>{title}</Link>
+          </SidebarMenuButton>
         </SidebarMenuItem>
       </SidebarMenu>
     )
