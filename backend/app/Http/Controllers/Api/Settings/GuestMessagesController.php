@@ -54,6 +54,7 @@ class GuestMessagesController extends Controller
     /** Back to the default text. */
     public function resetTemplate(string $key, string $lang): JsonResponse
     {
+        abort_unless(in_array($key, MessageTemplates::keys(), true) && in_array($lang, MessageTemplates::LANGUAGES, true), 404);
         MessageTemplate::where('key', $key)->where('language', $lang)->get()->each->delete();
 
         return response()->json(['data' => $this->templates->get($key, $lang)]);

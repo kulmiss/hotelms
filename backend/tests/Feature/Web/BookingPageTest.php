@@ -10,6 +10,7 @@ use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Plan;
 use App\Models\RateRule;
+use App\Models\Reservation;
 use App\Models\RoomType;
 use App\Models\User;
 use App\Services\HotelDefaults;
@@ -92,6 +93,28 @@ class BookingPageTest extends TestCase
         $this->actingAs($receptionist)->getJson('/api/v1/booking-requests')->assertOk()->assertJsonPath('data.0.name', 'Abebe Kebede')->assertJsonPath('new', 1);
         $this->postJson("/api/v1/booking-requests/{$req->id}/decline")->assertOk()->assertJsonPath('data.status', 'declined');
         $this->postJson("/api/v1/booking-requests/{$req->id}/decline")->assertJsonValidationErrors('status'); // once
+    }
+
+    public function test_a_request_is_linked_only_to_a_booking_of_your_own_branches(): void
+    {
+        $slug = $this->turnOn();
+        $this->post("/h/{$slug}", $this->body())->assertRedirect();
+        $req = BookingRequest::withoutGlobalScope('hotel')->firstOrFail();
+        $other = Branch::factory()->for($this->hotel)->create(['name' => 'Other']);
+        $booking = app(TenantContext::class)->runAs($this->hotel, function () use ($other) {
+            $guest = Guest::create(['first_name' => 'Other', 'last_name' => 'Branch']);
+
+            return Reservation::create(['branch_id' => $other->id, 'code' => 'OT-26-00001', 'guest_id' => $guest->id, 'source' => 'phone', 'stay_type' => 'nightly',
+                'check_in_at' => now()->addDays(3), 'check_out_at' => now()->addDays(5), 'status' => 'confirmed', 'currency' => 'ETB']);
+        });
+        $receptionist = User::factory()->withRole($this->hotel, 'receptionist')->create();
+        $receptionist->branches()->attach($this->branch);
+
+        $this->actingAs($receptionist)->postJson("/api/v1/booking-requests/{$req->id}/accept", ['reservation_id' => $booking->id])->assertJsonValidationErrors('reservation_id');
+        $this->assertSame('new', $req->fresh()->status);
+        // An id that is not a number is "not found", never a server error.
+        $this->getJson('/api/v1/booking-requests/abc')->assertNotFound();
+        $this->postJson('/api/v1/booking-requests/abc/decline')->assertNotFound();
     }
 
     public function test_the_page_speaks_amharic_by_link_or_by_the_hotel_default(): void

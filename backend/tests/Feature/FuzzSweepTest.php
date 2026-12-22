@@ -186,4 +186,36 @@ class FuzzSweepTest extends TestCase
 
         $this->assertSame([], $errors, implode("\n", $errors));
     }
+
+    public function test_odd_ids_in_links_never_cause_a_server_error(): void
+    {
+        $this->seed(PlatformSeeder::class);
+        $hotel = app(DemoHotel::class)->reset();
+        $admin = User::where('hotel_id', $hotel->id)->whereHas('role', fn ($q) => $q->withoutGlobalScope('hotel')->where('key', 'hotel_admin'))->firstOrFail();
+        $owner = User::factory()->superAdmin()->create();
+        $routes = collect(Router::getRoutes()->getRoutes())
+            ->filter(fn (Route $r) => str_starts_with($r->uri(), 'api/v1/') && str_contains($r->uri(), '{'))
+            ->reject(fn (Route $r) => preg_match('#(impersonat|demo/reset|telegram/webhook)#', $r->uri()));
+
+        $errors = [];
+        $tried = 0;
+        foreach ($routes as $route) {
+            $user = str_starts_with($route->uri(), 'api/v1/admin/') ? $owner : $admin;
+            foreach (['abc', '99999999999999999999', '-1', '1.5', '%20'] as $id) {
+                $uri = '/'.preg_replace('#\{[a-zA-Z]+\??\}#', $id, $route->uri());
+                foreach (array_diff($route->methods(), ['HEAD']) as $method) {
+                    $res = $this->actingAs($user)->json($method, $uri, []);
+                    $tried++;
+                    if ($res->getStatusCode() >= 500) {
+                        $errors[] = "{$method} {$uri}: ".mb_substr((string) ($res->json('message') ?? ''), 0, 160);
+                    }
+                    app(TenantContext::class)->set(null);
+                    app('cache')->flush(); // limits
+                }
+            }
+        }
+
+        $this->assertGreaterThan(300, $tried);
+        $this->assertSame([], array_values(array_unique($errors)), implode("\n", array_unique($errors)));
+    }
 }
