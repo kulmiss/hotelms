@@ -922,6 +922,19 @@ class FrontDeskTest extends TestCase
         $this->assertContains('102', $free('stay_type=nightly&check_out=2026-11-16'));
     }
 
+    public function test_walk_in_does_not_offer_rooms_promised_to_bookings_without_a_room(): void
+    {
+        $this->booked(2); // both Standard rooms promised for 12 → 14 Nov, no room chosen yet
+        $this->at('2026-11-12 16:00');
+        $free = collect($this->getJson("/api/v1/front-desk/walk-in/rooms?branch_id={$this->branch->id}&stay_type=nightly&check_out=2026-11-13")->assertOk()->json('data'))->pluck('number')->all();
+        $this->assertSame(['201'], $free); // 101 and 102 are clean and empty, but booking one would be refused
+        $this->postJson('/api/v1/front-desk/walk-in', [
+            'branch_id' => $this->branch->id, 'stay_type' => 'nightly', 'check_out' => '2026-11-13', 'guest_id' => $this->guest->id,
+            'rooms' => [['room_type_id' => $this->standard->id, 'room_id' => $this->rooms['101']]],
+            'payment' => ['payment_method_id' => $this->cash, 'amount' => '2300'],
+        ])->assertJsonValidationErrors('rooms');
+    }
+
     public function test_a_charge_type_priced_in_dollars_goes_on_the_bill_in_birr(): void
     {
         $taxi = $this->inHotel(fn () => ChargeType::create(['name' => 'Airport taxi', 'default_price' => '20', 'currency' => 'USD', 'is_active' => true, 'is_quick' => true, 'sort_order' => 1])->id);

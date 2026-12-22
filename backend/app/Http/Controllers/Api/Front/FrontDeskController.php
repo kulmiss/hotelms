@@ -292,8 +292,14 @@ class FrontDeskController extends Controller
                 : now()->addHour(),
         };
 
+        // A room type whose rooms are all promised to bookings without a room yet is not offered either
+        // (booking would refuse it: no overbooking, Q10).
+        $typesLeft = $this->availability->forBranch($branch->id, now(), $until)->filter(fn ($row) => $row['available'] > 0)
+            ->map(fn ($row) => $row['room_type']->id)->values()->all();
+
         return response()->json([
             'data' => $this->availability->freeRooms($branch->id, null, now(), $until)->where('status', 'available')
+                ->whereIn('room_type_id', $typesLeft)
                 ->load('roomType')->map(fn (Room $r) => [
                     'id' => $r->id, 'number' => $r->number, 'floor' => $r->floor, 'room_type_id' => $r->room_type_id, 'room_type' => $r->roomType?->name,
                     'nightly_price' => $r->roomType?->nightly_price, 'day_use_price' => $r->roomType?->day_use_price, 'hourly_price' => $r->roomType?->hourly_price,
