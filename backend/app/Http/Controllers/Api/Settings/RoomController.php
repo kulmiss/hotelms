@@ -122,6 +122,14 @@ class RoomController extends Controller
         if ($data['number'] !== $room->number) {
             $this->guardFree($room->branch_id, [$data['number']]);
         }
+        // Occupied comes only from check-in and check-out (like the room board, W7).
+        if ($data['status'] !== $room->status && ($data['status'] === 'occupied' || $room->status === 'occupied')) {
+            throw ValidationException::withMessages(['status' => 'Occupied rooms change by check-in and check-out.']);
+        }
+        // A room given to a booking keeps its type: the booking (and the free-room count) counts on it.
+        if ($type->id !== $room->room_type_id && ReservationRoom::where('room_id', $room->id)->whereIn('status', Reservation::ACTIVE)->exists()) {
+            throw ValidationException::withMessages(['room_type_id' => 'This room has a guest or a booking. Move them to another room first, then change its type.']);
+        }
 
         $room->update($data);
 
