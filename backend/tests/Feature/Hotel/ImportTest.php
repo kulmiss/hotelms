@@ -50,6 +50,28 @@ class ImportTest extends TestCase
         $this->get('/api/v1/settings/import/template?format=csv')->assertOk()->assertHeader('Content-Type', 'text/csv; charset=UTF-8');
     }
 
+    public function test_broken_or_odd_files_get_a_clear_message_not_an_error(): void
+    {
+        $zip = new \ZipArchive;
+        $path = tempnam(sys_get_temp_dir(), 'x');
+        $zip->open($path, \ZipArchive::OVERWRITE);
+        $zip->addFromString('hello.txt', 'not a workbook');
+        $zip->close();
+        $files = [
+            'random.xlsx' => random_bytes(2000),
+            'empty.xlsx' => '',
+            'other-zip.xlsx' => file_get_contents($path),
+            'empty.csv' => '',
+            'bom.csv' => "\xEF\xBB\xBF",
+            'binary.csv' => random_bytes(500),
+            'one-line.txt' => "number,room_type\n",
+        ];
+        foreach ($files as $name => $content) {
+            $res = $this->actingAs($this->admin)->post('/api/v1/settings/import/parse', ['file' => UploadedFile::fake()->createWithContent($name, $content)], ['Accept' => 'application/json']);
+            $this->assertLessThan(500, $res->getStatusCode(), $name.': '.$res->getContent());
+        }
+    }
+
     public function test_excel_file_is_read_back(): void
     {
         $content = Spreadsheet::xlsx('Rooms', ['branch', 'room_type', 'room_number'], [['Bole', 'Standard', '101']]);

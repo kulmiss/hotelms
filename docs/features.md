@@ -43,7 +43,7 @@ Each section says the rule, the code and the tests. Backend paths are under `bac
 | Payments in any hotel currency, converted with the latest rate (W9); cash linked to the open cashier shift | `ReservationService::recordPayment`, `Billing/CurrencyConverter`, `Modules/Cashier::sessionForPayment` | `ReservationsTest`, `ModulesTest` |
 | **Paying more than owed** needs a yes (Q14) | `ReservationService::assertNotOverpaying`; `lib/api.ts` asks | `FrontDeskTest::test_paying_more_than_owed…` |
 | Refund ≤ what was paid; reason required | `recordPayment` | |
-| Split a bill per room; cancel ("void") a bill with a reason (stays in the records) | `InvoiceService::split`, `void` | `FrontDeskTest` |
+| Split a bill per room; cancel ("void") a bill with a reason (stays in the records). After a split, each room's changes go on **its own bill**: extra nights (stay longer), late/overstay fees, early check-out fees, nights taken off when leaving early (and the booking discount shrinks on every bill), room moves. **Pay** on the booking pays the split bills in order. | `InvoiceService::split`, `forRoom`, `removeRoomLines`, `void`; `FrontDesk` | `FrontDeskTest` (split tests), `MoneyInvariantsTest` (random actions, bills must add up) |
 | Printed invoice: hotel TIN/VAT, the guest's **name only** (phone and ID stay on the registration card; the bill API does not send the ID number), and an optional **company that pays + buyer TIN** (`invoices.buyer_company`, `buyer_tin`; `PUT /invoices/{id}/buyer`, permission `invoices.print`) | `Front/InvoiceController::buyer`, `InvoicePresenter`, `pages/billing/InvoicePrintPage.tsx` | `FrontDeskTest::test_the_bill_shows_a_paying_company…`, `test/desk.test.tsx` |
 | Payment proof photo/PDF (optional), private files | `Front/PaymentProofController`, `components/payments/PaymentProof.tsx` | `FrontDeskTest` |
 | Cashier shift: opening cash, expected vs counted, reason for a difference, manager approval (W10) | `Modules/Cashier` | `ModulesTest` |
@@ -79,7 +79,7 @@ Code: `Front/GuestController`, `Models/Guest`. Tests: `ReservationsTest`, `Front
 
 ![Room status cycle: available, occupied, dirty, cleaning](images/room-status.svg)
 
-Status cycle (W7): available → occupied → dirty → cleaning → available; maintenance/out of order by managers.
+Status cycle (W7): available → occupied → dirty → cleaning → available; maintenance/out of order by managers. Settings → Rooms cannot set or clear **occupied** by hand (check-in/out does that) and cannot change the type of a room a guest has booked or is in.
 Every dirty room has one open cleaning task (`Housekeeping::taskForDirtyRoom`, `ensureTasks` for rooms made dirty in bulk;
 `Room` updated hook in `AppServiceProvider`). Check-out creates the task (`GuestCheckedOut` → `CreateCleaningTasks`).
 **One open task per room and kind** (owner, QA 8 Nov): adding or changing a task into a kind (cleaning / inspection / maintenance) the room already has open (not done) is refused with 422, the message names the room and kind, and `existing_task_id` lets the Assign screen link to it (`Housekeeping::openTask`, `HousekeepingController::alreadyOpen`); an automation rule then adds nothing (`RuleEngine`).
@@ -91,7 +91,7 @@ Tests: `ModulesTest`, `AutomationsTest`, `hkDuplicateTask.test.tsx`.
 - Two-step sign-in (app or email), recovery codes, required for admins (switch); screen lock + PIN switch on shared devices;
   device list, new-device alerts, approved devices only (W7). `Security/*`, `AuthController`. Tests: `Auth/SecurityTest`.
 - Rate limits on sign-in, codes and PINs (`AppServiceProvider`, `AuthController`).
-- PINs: a PIN set by someone else (manager, `attendance_pin_set_by`) works on the attendance kiosk but never for PIN switch (taking over a shared device). "PIN already used" answers are limited to 3 per person per day, so other people's PINs cannot be found by trying (`Attendance::setPin`, `ownPin`). Housekeeping tasks go only to active people with `housekeeping.own_tasks`; roster only active staff, within a year.
+- PINs: a PIN set by someone else (manager, `attendance_pin_set_by`) works on the attendance kiosk but never for PIN switch (taking over a shared device). "PIN already used" answers are limited to 3 per person per day, so other people's PINs cannot be found by trying (`Attendance::setPin`, `ownPin`). Housekeeping tasks go only to active people with `housekeeping.own_tasks`; roster only active staff, within a year. A Branch Manager (not Hotel Admin) sets PINs, records attendance, gives housekeeping tasks and puts on the roster **only staff of their own branches**, never a Hotel Admin; calendar-sync clash alerts go only to staff of that branch.
 - Activity log for every important action (`ActivityLogger`, `LogsActivity`), in plain words ("Bill line removed: …", "Booking changed: …"; labels in `LogsActivity::ACTIVITY_LABELS`, never class names).
 
 ## Reports and insights

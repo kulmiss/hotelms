@@ -66,7 +66,7 @@
 | `lib/roomFilter.ts` | Room board filters and sort (pure functions, tested) |
 | `lib/guides.ts` | Staff guide topics and who sees them |
 | `lib/settingsSearch.ts` | Settings search (command menu and the settings page) |
-| `lib/offline.ts` | Read-only offline copy for reception |
+| `lib/offline.ts` | Read-only offline copy for reception. A new sign-in clears it and all cached screens (`useLogin`), so the next person on a shared device never sees the last person's data |
 | `lib/brand.tsx` | Platform name, logo, colour from `/api/v1/branding` |
 | `lib/theme.tsx` | Light / dark |
 | `lib/cn.ts` | `cn()` = `clsx` + `tailwind-merge` (a later class wins over an earlier one of the same kind) |

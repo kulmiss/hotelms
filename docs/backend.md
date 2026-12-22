@@ -125,7 +125,7 @@ first password never runs out).
 | `StorageQuota` | Files a hotel stores (payment proofs, ID photos, logo) against the plan's `max_storage_mb` / `limit.storage_mb` |
 | `HotelDefaults`, `DefaultRoles` | What a new hotel starts with (roles, currencies, taxes, payment methods, policies) |
 | `HotelOnboarding`, `HotelSetup` | Creating a hotel; the 12-step setup walkthrough |
-| `HotelStatus`, `HotelBilling`, `Subscriptions` | Trial → active → grace → suspended; HotelMS invoices to hotels; subscription payments |
+| `HotelStatus`, `HotelBilling`, `Subscriptions` | Trial → active → grace → suspended; HotelMS invoices to hotels; subscription payments (a payment made during the trial starts after the trial ends, so no trial days are lost) |
 | `HotelClosing`, `HotelExport` | Close a hotel (data kept 90 days, files deleted); download all of a hotel's data |
 | `Impersonation` | "Log in as hotel" with a reason, logged |
 | `Security/TwoFactor`, `Security/Devices` | Authenticator app / email codes, recovery codes; devices, new-device alerts, approved devices |
