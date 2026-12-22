@@ -236,10 +236,13 @@ class ReservationController extends Controller
         $permission = $data['type'] === 'refund' ? 'payments.refund' : 'payments.take';
         abort_unless($request->user()->hasPermission($permission), 403, 'You may not do this.');
 
-        // A booking whose bill was split per room: a payment pays the bills in order (like at check-out).
-        $data['type'] === 'payment'
-            ? $this->service->payAcrossBills($reservation, $data, $request->user())
-            : $this->service->recordPayment($reservation, $data, $request->user());
+        // A booking whose bill was split per room: a payment pays the bills in order (like at check-out),
+        // a refund can give back what was paid on any of the bills.
+        match ($data['type']) {
+            'payment' => $this->service->payAcrossBills($reservation, $data, $request->user()),
+            'refund' => $this->service->refundAcrossBills($reservation, $data, $request->user()),
+            default => $this->service->recordPayment($reservation, $data, $request->user()),
+        };
 
         return response()->json(['data' => ReservationPresenter::detail($reservation->fresh(), $request->user()->hotel)], 201);
     }

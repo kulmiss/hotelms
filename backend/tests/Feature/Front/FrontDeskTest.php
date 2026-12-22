@@ -757,6 +757,29 @@ class FrontDeskTest extends TestCase
         $this->assertSame('0.00', $this->getJson("/api/v1/reservations/$id")->json('data.balance'));
     }
 
+    public function test_a_refund_on_split_bills_can_give_back_what_was_paid_on_any_bill(): void
+    {
+        $id = $this->booked(2);
+        $this->at('2026-11-12 15:00');
+        $this->checkIn($id, ['101', '102'])->assertOk();
+        $this->postJson('/api/v1/invoices/'.$this->invoice($id)['id'].'/split')->assertOk();
+        // 100 too much: it lands on the last bill.
+        $this->postJson("/api/v1/reservations/$id/payments", ['type' => 'payment', 'payment_method_id' => $this->cash, 'amount' => '6540.00', 'confirm_overpay' => true])->assertCreated();
+        $paid = fn () => array_column($this->getJson("/api/v1/reservations/$id")->json('data.invoices'), 'paid_total');
+        $this->assertSame(['4600.00', '4700.00'], $paid());
+
+        $refund = ['type' => 'refund', 'payment_method_id' => $this->cash, 'refund_reason' => 'Left early'];
+        // The extra 100 comes back from the bill that was paid too much.
+        $this->postJson("/api/v1/reservations/$id/payments", ['amount' => '100.00'] + $refund)->assertCreated();
+        $this->assertSame(['4600.00', '4600.00'], $paid());
+        // More than the first bill's payments: taken from the newest bill first, then the older one.
+        $this->postJson("/api/v1/reservations/$id/payments", ['amount' => '6000.00'] + $refund)->assertCreated();
+        $this->assertSame(['3200.00', '0.00'], $paid());
+        $this->assertSame('3200.00', $this->getJson("/api/v1/reservations/$id")->json('data.paid_total'));
+        // Never more than what was paid on the booking.
+        $this->postJson("/api/v1/reservations/$id/payments", ['amount' => '3200.01'] + $refund)->assertJsonValidationErrors(['amount' => '3200.00']);
+    }
+
     public function test_a_new_bill_after_a_void_keeps_the_payments(): void
     {
         $id = $this->booked();

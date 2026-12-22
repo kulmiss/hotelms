@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Guest;
 use App\Models\Holiday;
 use App\Models\Hotel;
+use App\Models\PaymentMethod;
 use App\Models\Plan;
 use App\Models\RateRule;
 use App\Models\Room;
@@ -183,7 +184,7 @@ class SmartPricingTest extends TestCase
         $body = ['branch_id' => $this->branch->id, 'stay_type' => 'nightly', 'check_in' => '2026-11-14', 'check_out' => '2026-11-15', 'guest_id' => $this->guest->id,
             'rooms' => [['room_type_id' => $this->type->id, 'price_override' => '1500']], 'price_override_reason' => 'Regular guest'];
         $id = $this->actingAs($this->manager)->postJson('/api/v1/reservations', $body)->assertCreated()->json('data.id');
-        $cash = $this->inHotel(fn () => \App\Models\PaymentMethod::where('type', '!=', 'cash')->value('id'));
+        $cash = $this->inHotel(fn () => PaymentMethod::where('type', '!=', 'cash')->value('id'));
         $this->postJson("/api/v1/reservations/{$id}/payments", ['type' => 'deposit', 'payment_method_id' => $cash, 'amount' => $this->getJson("/api/v1/reservations/{$id}")->json('data.deposit_required')])->assertSuccessful();
         $rr = $this->getJson("/api/v1/reservations/{$id}")->json('data.rooms.0.id');
         $room = $this->inHotel(fn () => Room::where('number', '101')->value('id'));

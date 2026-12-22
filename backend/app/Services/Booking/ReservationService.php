@@ -267,6 +267,55 @@ class ReservationService
     }
 
     /**
+     * A refund for a booking with several bills (split per room): it comes first from bills that were
+     * paid too much, then from the newest bill back, as separate refund lines, so a refund can be up to
+     * all that was paid on the booking (not only on its first bill) and no bill goes below 0 paid.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function refundAcrossBills(Reservation $reservation, array $data, User $user): void
+    {
+        $bills = $reservation->invoices()->where('status', '!=', 'void')->orderBy('id')->get();
+        if ($bills->count() < 2) {
+            $this->recordPayment($reservation, ['type' => 'refund'] + $data, $user, $bills->first());
+
+            return;
+        }
+        $currency = strtoupper($data['currency'] ?? $reservation->currency);
+        $rate = $this->converter->rate($currency, $reservation->currency);
+        $left = Money::mul(Money::round((string) $data['amount']), $rate); // in the booking's currency
+        $paid = Money::sum($bills->pluck('paid_total')->map(fn ($v) => (string) $v));
+        if (Money::compare($left, $paid) > 0) {
+            throw ValidationException::withMessages(['amount' => 'A refund cannot be more than what was paid ('.$paid.' '.$reservation->currency.').']);
+        }
+
+        // How much each bill gives back: its extra payment first, then what was paid on it (newest bill first).
+        $take = [];
+        $room = fn (Invoice $b) => Money::sub((string) $b->paid_total, $take[$b->id] ?? '0.00');
+        foreach ($bills->filter(fn (Invoice $b) => Money::compare((string) $b->balance, '0') < 0)->sortBy(fn (Invoice $b) => (float) $b->balance) as $b) {
+            $part = Money::min($left, Money::min(Money::sub('0', (string) $b->balance), $room($b)));
+            $take[$b->id] = Money::add($take[$b->id] ?? '0.00', $part);
+            $left = Money::sub($left, $part);
+        }
+        foreach ($bills->sortByDesc('id') as $b) {
+            $part = Money::min($left, $room($b));
+            $take[$b->id] = Money::add($take[$b->id] ?? '0.00', $part);
+            $left = Money::sub($left, $part);
+        }
+
+        $parts = array_filter($take, fn ($v) => Money::isPositive($v));
+        $totalInCurrency = Money::round((string) $data['amount']);
+        $given = '0.00';
+        foreach (array_keys($parts) as $k => $billId) {
+            $last = $k === count($parts) - 1;
+            // The last line takes the rounding cent, so the lines add up to the amount typed.
+            $amount = $last ? Money::sub($totalInCurrency, $given) : Money::round(bcdiv($parts[$billId], $rate, 6));
+            $this->recordPayment($reservation, ['type' => 'refund', 'amount' => $amount] + $data, $user, $bills->firstWhere('id', $billId)->fresh());
+            $given = Money::add($given, $amount);
+        }
+    }
+
+    /**
      * What cancelling (or a no-show) would cost under the booking's policy (W2).
      *
      * @return array{fee: string, refund_due: string, free: bool, hours_before: int, policy: ?array<string, mixed>}
