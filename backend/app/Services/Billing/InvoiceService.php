@@ -78,6 +78,32 @@ class InvoiceService
     }
 
     /**
+     * The bill a room's charges go on: the room's own bill when the bill was split per room
+     * (like quick charges, decision 43), else the booking's bill.
+     */
+    public function forRoom(Reservation $reservation, ReservationRoom $rr, ?User $user): Invoice
+    {
+        return $reservation->invoices()->where('status', '!=', 'void')->where('reservation_room_id', $rr->id)->orderBy('id')->first()
+            ?? $this->openFor($reservation, $user);
+    }
+
+    /**
+     * Take a room's lines of one type off every open bill of the booking (a split bill holds the room's lines
+     * on its own bill). Returns the bills that changed, to recalc.
+     *
+     * @return list<Invoice>
+     */
+    public function removeRoomLines(Reservation $reservation, ReservationRoom $rr, string $type, string $fromDate): array
+    {
+        $items = InvoiceItem::whereIn('invoice_id', $reservation->invoices()->where('status', '!=', 'void')->pluck('id'))
+            ->where('reservation_room_id', $rr->id)->where('type', $type)->where('service_date', '>=', $fromDate)->get();
+        $bills = $items->pluck('invoice_id')->unique()->values();
+        $items->each->delete();
+
+        return Invoice::whereIn('id', $bills)->get()->all();
+    }
+
+    /**
      * Add one line (with its tax snapshot).
      *
      * @param  array<string, mixed>  $data
@@ -241,7 +267,7 @@ class InvoiceService
                 $result[] = $new;
             }
             // Discounts of the whole booking are shared by room value.
-            $this->spreadDiscounts($invoice, collect($result)->slice(1)->all(), $user);
+            $this->spreadDiscounts($invoice, collect($result)->slice(1)->values()->all(), $user); // keys 0..n (values() matters)
 
             return array_map(fn (Invoice $i) => $this->recalc($i), $result);
         });
@@ -295,6 +321,7 @@ class InvoiceService
         if ($discounts->isEmpty()) {
             return;
         }
+        $others = array_values($others);
         $roomValue = fn (Invoice $i) => Money::sum($i->items()->where('type', '!=', 'discount')->pluck('amount')->map(fn ($v) => (string) $v));
         $all = array_merge([$from], $others);
         $values = array_map($roomValue, $all);
