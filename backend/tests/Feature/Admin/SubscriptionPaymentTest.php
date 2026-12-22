@@ -77,6 +77,18 @@ class SubscriptionPaymentTest extends TestCase
         $this->assertSame('paid', $invoice->fresh()->status);
     }
 
+    public function test_a_period_starting_on_the_31st_loses_no_days(): void
+    {
+        $hotel = Hotel::factory()->create(['subscription_ends_at' => '2027-01-30', 'plan_id' => $this->plan->id, 'billing_cycle' => 'monthly']);
+        // 31 Jan + one month: there is no 31 Feb, so it runs to the end of February (not 27 Feb).
+        $this->assertSame(['2027-01-31', '2027-02-28'], array_map(fn ($d) => $d->toDateString(), app(HotelBilling::class)->nextPeriod($hotel)));
+        $this->pay($hotel)->assertCreated()->assertJsonPath('hotel.subscription_ends_at', '2027-02-28');
+        $this->pay($hotel->fresh())->assertCreated()->assertJsonPath('hotel.subscription_ends_at', '2027-03-31');
+        // A normal date keeps its day: 10 Jan → 9 Feb.
+        $other = Hotel::factory()->create(['subscription_ends_at' => '2027-01-09']);
+        $this->pay($other)->assertCreated()->assertJsonPath('hotel.subscription_ends_at', '2027-02-09');
+    }
+
     public function test_quote_uses_the_plan_minimum_until_rooms_exist(): void
     {
         $hotel = Hotel::factory()->create();
