@@ -215,11 +215,14 @@ class Metrics
         $items = $this->items()->whereBetween('it.service_date', [$from, $to])
             ->selectRaw("it.service_date as d, SUM(CASE WHEN it.type = 'room' THEN it.amount ELSE 0 END) as room, SUM(it.amount) as total")
             ->groupBy('it.service_date')->get()->keyBy('d');
+        // Cancellation fees count on the day of the cancellation, as in the Revenue total (kpis).
+        $cancelFees = $this->reservations()->whereIn('status', ['cancelled', 'no_show'])->where('cancelled_at', '>=', $this->utc($from))->where('cancelled_at', '<', $this->utc($to)->addDay())
+            ->selectRaw($this->localDate('cancelled_at').' as d, SUM(cancellation_fee) as t')->groupByRaw($this->localDate('cancelled_at'))->pluck('t', 'd');
         $pay = $this->payments()->whereBetween('paid_at', [$this->utc($from), $this->utc($to)->addDay()])
             ->selectRaw($this->localDate('paid_at')." as d, SUM(CASE WHEN type = 'refund' THEN -amount_in_base ELSE amount_in_base END) as t")
             ->groupByRaw($this->localDate('paid_at'))->pluck('t', 'd');
 
-        return array_map(function (string $d) use ($rooms, $nights, $items, $pay) {
+        return array_map(function (string $d) use ($rooms, $nights, $items, $pay, $cancelFees) {
             $n = (int) ($nights[$d] ?? 0);
             $room = Money::round((string) ($items[$d]->room ?? '0'));
 
@@ -229,7 +232,7 @@ class Metrics
                 'occupancy' => $rooms > 0 ? round($n / $rooms * 100, 1) : 0.0,
                 'room_revenue' => $room,
                 'adr' => $n > 0 ? Money::round(bcdiv($room, (string) $n, 4)) : '0.00',
-                'revenue' => Money::round((string) ($items[$d]->total ?? '0')),
+                'revenue' => Money::add(Money::round((string) ($items[$d]->total ?? '0')), Money::round((string) ($cancelFees[$d] ?? '0'))),
                 'payments' => Money::round((string) ($pay[$d] ?? '0')),
             ];
         }, self::days($from, $to));

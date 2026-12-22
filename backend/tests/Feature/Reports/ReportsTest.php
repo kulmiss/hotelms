@@ -108,6 +108,10 @@ class ReportsTest extends TestCase
         $this->assertSame(0, $daily['2026-11-14']['room_nights']);
         $this->assertSame('1380.00', $daily['2026-11-12']['payments']);
         $this->assertSame('3565.00', $daily['2026-11-14']['payments']);
+        // The days add up to the Revenue total (12 Nov: night 2000 + laundry 300 + the cancellation fee 2000, cancelled that day).
+        $this->assertSame('2000.00', $daily['2026-11-12']['room_revenue']);
+        $this->assertSame(['4300.00', '2000.00', '0.00'], [$daily['2026-11-12']['revenue'], $daily['2026-11-13']['revenue'], $daily['2026-11-14']['revenue']]);
+        $this->assertSame($res->json('data.kpis.revenue'), Money::sum($daily->pluck('revenue')->all()));
         $res->assertJsonPath('data.room_types.0.room_nights', 2)->assertJsonPath('data.compare_range', ['2026-11-09', '2026-11-11'])->assertJsonPath('data.compare.room_nights', 0);
     }
 
