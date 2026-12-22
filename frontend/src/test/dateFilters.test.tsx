@@ -47,7 +47,7 @@ describe('date filters', () => {
     const fetchMock = mockApi({ 'GET /me': { body: makeMe({}, ['frontdesk.view', 'rooms.change_status']) }, 'GET /front-desk/board': { body: board }, 'GET /front-desk/today': { body: { arrivals: [], departures: [], in_house: [] } } })
     renderApp('/rooms')
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Room 102, Dirty' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Room 102 .*Dirty$/ }))
     expect(screen.getByRole('button', { name: 'Mark Available' })).toBeInTheDocument() // today: live, can change
 
     await userEvent.click(screen.getByRole('button', { name: 'Day after' }))

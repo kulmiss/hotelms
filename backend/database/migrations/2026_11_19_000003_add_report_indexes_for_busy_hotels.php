@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Database\Indexes;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -14,6 +15,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('reservation_rooms', fn (Blueprint $t) => $t->dropIndex('rr_hotel_status_in'));
+        Indexes::drop('reservation_rooms', 'rr_hotel_status_in');
     }
 };

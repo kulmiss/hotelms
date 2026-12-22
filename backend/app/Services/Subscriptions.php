@@ -57,9 +57,12 @@ class Subscriptions
             $months = $this->monthsCovered($data['billing_cycle'], (int) $data['periods']);
 
             $today = Carbon::today();
-            $start = $hotel->subscription_ends_at && $hotel->subscription_ends_at->gte($today)
-                ? $hotel->subscription_ends_at->copy()->addDay()
-                : $today;
+            // Paid time starts after what is already covered: the paid period, or the trial (like its invoice, HotelBilling).
+            $covered = $hotel->subscription_ends_at;
+            if ($hotel->status === 'trial' && $hotel->trial_ends_at && (! $covered || $hotel->trial_ends_at->gt($covered))) {
+                $covered = $hotel->trial_ends_at;
+            }
+            $start = $covered && $covered->gte($today) ? $covered->copy()->addDay() : $today;
             $end = $start->copy()->addMonthsNoOverflow($months)->subDay();
 
             $payment = SubscriptionPayment::create([

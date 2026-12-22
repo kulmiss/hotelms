@@ -213,7 +213,7 @@ export function DataTable<T>({
                 {shown.map((c) => {
                   const on = activeSort?.by === (sortable(c) ? sortKey(c) : '')
                   return (
-                    <th key={c.key} scope="col" aria-sort={on ? (activeSort!.dir === 'asc' ? 'ascending' : 'descending') : undefined} className={cn('h-10 px-2 align-middle font-medium whitespace-nowrap text-text first:ps-4 last:pe-4', c.align === 'right' && 'text-right', c.className)}>
+                    <th key={c.key} scope="col" aria-sort={on ? (activeSort!.dir === 'asc' ? 'ascending' : 'descending') : undefined} className={cn('relative h-10 px-2 align-middle font-medium whitespace-nowrap text-text first:ps-4 last:pe-4', c.align === 'right' && 'text-right', c.className)}>
                       {sortable(c) ? (
                         <button
                           type="button"
@@ -227,7 +227,8 @@ export function DataTable<T>({
                           {on ? activeSort!.dir === 'asc' ? <ArrowUp aria-hidden className="size-4" /> : <ArrowDown aria-hidden className="size-4" /> : <ChevronsUpDown aria-hidden className="size-4 text-muted" />}
                         </button>
                       ) : (
-                        c.label
+                        // An empty heading (a buttons column) is still named for screen readers.
+                        c.label || <span className="sr-only">{t('common.actions')}</span>
                       )}
                     </th>
                   )

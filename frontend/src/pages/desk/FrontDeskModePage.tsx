@@ -95,7 +95,7 @@ export function FrontDeskModePage() {
           })}
         </nav>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <TodayColumn id="arrivals" title={t('desk.tabs.arrivals')} rows={arrivals} loading={today.isPending} kind="in" enabled={can('frontdesk.check_in')} />
           <TodayColumn id="departures" title={t('desk.tabs.departures')} rows={departures} loading={today.isPending} kind="out" enabled={can('frontdesk.check_out')} />
         </div>

@@ -49,7 +49,7 @@ class HousekeepingController extends Controller
     /** People who can be given housekeeping tasks. */
     public function staff(Request $request): JsonResponse
     {
-        $users = User::where('hotel_id', $request->user()->hotel_id)->where('status', 'active')->with('role')->orderBy('name')->get()
+        $users = $this->staffQuery($request)->orderBy('name')->get()
             ->filter(fn (User $u) => $u->hasPermission('housekeeping.own_tasks'))
             ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->values();
 
@@ -104,6 +104,15 @@ class HousekeepingController extends Controller
         return response()->json(['message' => $message, 'errors' => ['room_id' => [$message]], 'existing_task_id' => $open->id], 422);
     }
 
+    /** Active people who work in this person's branches (a Bole manager neither sees nor assigns Piassa's housekeepers). */
+    private function staffQuery(Request $request)
+    {
+        $branchIds = $this->branchIds($request);
+
+        return User::where('hotel_id', $request->user()->hotel_id)->where('status', 'active')->with('role')
+            ->whereHas('branches', fn ($q) => $q->whereIn('branches.id', $branchIds));
+    }
+
     /** @return array<string, mixed> */
     private function validated(Request $request): array
     {
@@ -117,7 +126,7 @@ class HousekeepingController extends Controller
         ]);
         if (! empty($data['assigned_to'])) {
             // Only an active person who does housekeeping tasks (the same people as the "Assign to" list).
-            $person = User::where('hotel_id', $request->user()->hotel_id)->where('status', 'active')->with('role')->find($data['assigned_to']);
+            $person = $this->staffQuery($request)->find($data['assigned_to']);
             if (! $person || ! $person->hasPermission('housekeeping.own_tasks')) {
                 throw ValidationException::withMessages(['assigned_to' => 'Choose someone from the housekeeping list.']);
             }

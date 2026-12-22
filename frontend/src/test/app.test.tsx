@@ -47,7 +47,7 @@ describe('app shell (signed in)', () => {
     await userEvent.click(screen.getByRole('button', { name: /Choose branch/ }))
     expect(screen.getByRole('menuitemradio', { name: 'Piassa branch' })).toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
-    await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+    await userEvent.click(screen.getByRole('button', { name: /Account menu/ }))
     expect(screen.getByRole('menu')).toBeVisible()
     expect(screen.getByRole('menuitem', { name: 'My profile' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument()
@@ -61,7 +61,7 @@ describe('app shell (signed in)', () => {
     const me = { ...makeMe(), security: { two_factor: null, two_factor_setup_required: false, screen_lock_minutes: 5, has_pin: false } }
     mockApi({ 'GET /me': { body: me }, 'GET /health': healthOk })
     renderApp('/')
-    await userEvent.click(await screen.findByRole('button', { name: 'Account menu' }))
+    await userEvent.click(await screen.findByRole('button', { name: /Account menu/ }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Lock screen' }))
     expect(await screen.findByRole('dialog', { name: 'Screen locked' })).toBeInTheDocument()
   })

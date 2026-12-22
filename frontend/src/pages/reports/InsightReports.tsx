@@ -71,7 +71,7 @@ export function DailyReport({ branchId }: { branchId?: number | null }) {
           <p className="text-xs text-muted">{t('insights.vsLastWeek')}</p>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-4">
             <Card className="flex flex-col gap-1 text-sm">
-              <h4 className="text-sm font-semibold">{t('insights.rooms')}</h4>
+              <h3 className="text-sm font-semibold">{t('insights.rooms')}</h3>
               <Row label={t('insights.arrived')} value={d.arrivals} />
               <Row label={t('insights.left')} value={d.departures} />
               <Row label={t('insights.walkIns')} value={d.walk_ins} />
@@ -79,7 +79,7 @@ export function DailyReport({ branchId }: { branchId?: number | null }) {
               <Row label={t('reports.kpis.room_nights')} value={d.kpis.room_nights} />
             </Card>
             <Card className="flex flex-col gap-1 text-sm">
-              <h4 className="text-sm font-semibold">{t('insights.moneyIn')}</h4>
+              <h3 className="text-sm font-semibold">{t('insights.moneyIn')}</h3>
               {d.payments.length === 0 && <span className="text-muted">{t('reports.nothing')}</span>}
               {d.payments.map((p) => (
                 <Row key={`${p.method}${p.currency}`} label={`${p.method} (${p.count})`} value={money(p.amount, p.currency)} />
@@ -89,7 +89,7 @@ export function DailyReport({ branchId }: { branchId?: number | null }) {
               ))}
             </Card>
             <Card className="flex flex-col gap-1 text-sm">
-              <h4 className="text-sm font-semibold">{t('insights.watch')}</h4>
+              <h3 className="text-sm font-semibold">{t('insights.watch')}</h3>
               <Row label={t('billing.discounts')} value={money(d.watch.discounts, d.currency)} />
               <Row label={t('insights.waivedFees')} value={d.watch.waived} />
               <Row label={t('insights.voids')} value={d.watch.voids} />
@@ -294,7 +294,7 @@ export function AuditReport({ f }: { f: ReportFilters }) {
               <th className="px-4 h-10 text-right font-medium">{t('insights.voids')}</th>
               <th className="px-4 h-10 text-right font-medium">{t('insights.refunds')}</th>
               <th className="px-4 h-10 text-right font-medium">{t('insights.cashDiff')}</th>
-              <th className="px-4 h-10" />
+              <th className="relative px-4 h-10"><span className="sr-only">{t('common.actions')}</span></th>
             </tr>
           </thead>
           <tbody>
@@ -412,14 +412,14 @@ export function MyShiftReport() {
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-4">
         <Card className="flex flex-col gap-1 text-sm">
-          <h4 className="text-sm font-semibold">{t('insights.paymentsTaken')}</h4>
+          <h3 className="text-sm font-semibold">{t('insights.paymentsTaken')}</h3>
           {d.payments.map((p) => (
             <Row key={`${p.method}${p.currency}`} label={`${p.method} (${p.count})`} value={money(p.amount, p.currency)} />
           ))}
           <Row label={t('reservations.total')} value={money(d.payments_total, d.currency)} />
         </Card>
         <Card className="flex flex-col gap-1 text-sm">
-          <h4 className="text-sm font-semibold">{t('insights.myDrawer')}</h4>
+          <h3 className="text-sm font-semibold">{t('insights.myDrawer')}</h3>
           {!d.session && <span className="text-muted">{t('insights.noDrawer')}</span>}
           {d.session?.expected &&
             Object.entries(d.session.expected).map(([c, r]) => <Row key={c} label={t('cashier.inDrawer')} value={money(r.expected, c)} />)}
@@ -431,14 +431,14 @@ export function MyShiftReport() {
           {d.session && <Row label={t('reservations.status')} value={t(`cashier.statuses.${d.session.status}`)} />}
         </Card>
         <Card className="flex flex-col gap-1 text-sm">
-          <h4 className="text-sm font-semibold">{t('insights.discountsAndFees')}</h4>
+          <h3 className="text-sm font-semibold">{t('insights.discountsAndFees')}</h3>
           <Row label={t('billing.discounts')} value={money(d.discounts, d.currency)} />
           <Row label={t('insights.myLimit')} value={`${Number(d.max_discount_percent)}%`} />
           <Row label={t('insights.waivedFees')} value={d.waived} />
         </Card>
       </div>
       <Card className="flex flex-col gap-2">
-        <h4 className="text-sm font-semibold">{t('insights.timeline')}</h4>
+        <h3 className="text-sm font-semibold">{t('insights.timeline')}</h3>
         <TimelineList rows={d.timeline} />
       </Card>
     </div>
@@ -471,7 +471,7 @@ export function MyWorkReport() {
             <Tile label={t('insights.maintenanceReported')} value={String(d.maintenance_reported)} />
           </div>
           <Card className="flex flex-col gap-2">
-            <h4 className="text-sm font-semibold">{t('insights.thisWeek')}</h4>
+            <h3 className="text-sm font-semibold">{t('insights.thisWeek')}</h3>
             <div className="flex h-28 items-end gap-2">
               {d.per_day.map((x) => (
                 <div key={x.date} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
@@ -483,7 +483,7 @@ export function MyWorkReport() {
             </div>
           </Card>
           <Card className="flex flex-col gap-1 text-sm">
-            <h4 className="text-sm font-semibold">{t('insights.todaysRooms')}</h4>
+            <h3 className="text-sm font-semibold">{t('insights.todaysRooms')}</h3>
             {d.today.length === 0 && <span className="text-muted">{t('reports.nothing')}</span>}
             {d.today.map((r) => (
               <div key={r.id} className="flex min-h-touch items-center justify-between gap-3 border-b border-border last:border-0">

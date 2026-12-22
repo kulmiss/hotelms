@@ -173,9 +173,10 @@ function Board({ branchId, branchBox }: { branchId: number | null; branchBox: Re
                   key={r.id}
                   type="button"
                   onClick={() => setOpen(r)}
-                  aria-label={`${t('reservations.room')} ${r.number}, ${t(`roomStatus.${r.status}`)}`}
-                  className={cn('flex min-h-24 flex-col items-start gap-1 rounded-xl border p-3 text-left shadow-xs transition-shadow hover:shadow-md', ROOM_TONES[r.status], selected?.id === r.id && 'ring-2 ring-primary ring-offset-2 ring-offset-background')}
+                  className={cn('relative flex min-h-24 flex-col items-start gap-1 rounded-xl border p-3 text-left shadow-xs transition-shadow hover:shadow-md', ROOM_TONES[r.status], selected?.id === r.id && 'ring-2 ring-primary ring-offset-2 ring-offset-background')}
                 >
+                  {/* Read out: "Room 101 … (guest, dates) …, Occupied" – the words on the tile, in order (WCAG 2.5.3). */}
+                  <span className="sr-only">{t('reservations.room')} </span>
                   <span className="flex w-full items-center justify-between gap-2">
                     <span className="text-base font-semibold">{r.number}</span>
                     <span className="flex items-center gap-1.5">
@@ -205,6 +206,7 @@ function Board({ branchId, branchBox }: { branchId: number | null; branchBox: Re
                   {!r.arriving && r.next_booking && (
                     <span className="text-xs text-accent-text">{t('desk.bookedFrom', { date: date(localDate(r.next_booking.check_in_at)) })}</span>
                   )}
+                  {(r.stay || r.arriving) && <span className="sr-only">, {t(`roomStatus.${r.status}`)}</span>}
                 </button>
               ))}
           </div>
@@ -413,7 +415,7 @@ function TodayList({ rows, kind, loading }: { rows: TodayRow[]; kind: Exclude<Ta
               <th className="px-4 h-10 font-medium">{kind === 'arrivals' ? t('reservations.form.checkIn') : t('reservations.form.checkOut')}</th>
               <th className="px-4 h-10 font-medium">{t('reservations.status')}</th>
               <th className="px-4 h-10 text-right font-medium">{t('reservations.balance')}</th>
-              <th className="px-4 h-10" />
+              <th className="relative px-4 h-10"><span className="sr-only">{t('common.actions')}</span></th>
             </tr>
           </thead>
           <tbody>

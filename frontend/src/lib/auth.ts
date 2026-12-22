@@ -1,5 +1,6 @@
 import { wipeOfflineCopy } from './offline'
 import { SILENT } from './toast'
+import { applyPreferences } from './preferences'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, post, prepareSession, put, type Me } from './api'
 
@@ -11,7 +12,9 @@ export function useMe() {
     queryKey: ME_KEY,
     queryFn: async (): Promise<Me | null> => {
       try {
-        return await api<Me>('/me')
+        const me = await api<Me>('/me')
+        applyPreferences(me)
+        return me
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) return null
         throw e
@@ -33,6 +36,10 @@ export function useLogin() {
       return post<LoginResult>('/auth/login', input)
     },
     onSuccess: (r) => {
+      // A new sign-in (maybe another person, after the last one's session ended on this device): nothing of the
+      // last person stays in the app's memory or in the offline copy.
+      wipeOfflineCopy()
+      qc.removeQueries({ predicate: (q) => !['branding', 'me'].includes(String(q.queryKey[0])) })
       if (!r?.two_factor) void qc.invalidateQueries({ queryKey: ME_KEY })
     },
   })

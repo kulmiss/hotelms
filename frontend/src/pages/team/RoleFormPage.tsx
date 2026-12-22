@@ -76,7 +76,7 @@ function RoleForm({ role }: { role?: Role }) {
         />
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {catalog.data?.data.map((g) => {
           const keys = g.permissions.map((p) => p.key)
           const allOn = keys.every((k) => perms.has(k))

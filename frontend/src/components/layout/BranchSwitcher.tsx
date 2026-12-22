@@ -51,8 +51,10 @@ export function BranchSwitcher() {
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <SidebarMenuButton size="lg" aria-label={t('topbar.chooseBranch', { branch: current?.name ?? '' })} className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
+            <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
               {title}
+              {/* The name read out starts with the words on the button (WCAG 2.5.3, voice control). */}
+              <span className="sr-only">{t('topbar.chooseBranch', { branch: current?.name ?? '' })}</span>
               <ChevronsUpDown aria-hidden className="ms-auto" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>

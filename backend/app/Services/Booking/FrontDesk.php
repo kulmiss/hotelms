@@ -5,6 +5,7 @@ namespace App\Services\Booking;
 use App\Events\GuestCheckedOut;
 use App\Models\Hotel;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
 use App\Models\Reservation;
 use App\Models\ReservationRoom;
 use App\Models\Room;
@@ -247,21 +248,22 @@ class FrontDesk
                 $this->shortenStay($reservation, $invoice, $early, $waiveEarly, $now, $user);
                 $invoice = $this->invoices->recalc($invoice);
             }
+            $roomBill = fn (ReservationRoom $rr) => $this->invoices->forRoom($reservation, $rr, $user); // split bills: each room's own
 
             // Hourly and day-use guests who stay longer pay the extra hours (owner, 2026-11-07), once.
             $over = empty($data['backfill']) ? $this->overstay($reservation, $now) : [];
-            if ($over && ! $invoice->items()->where('type', 'late_check_out')->exists()) {
+            if ($over && ! $this->hasLines($reservation, 'late_check_out')) {
                 foreach ($over as $line) {
-                    $this->invoices->line($invoice, $line + ['type' => 'late_check_out', 'is_waived' => $waive, 'service_date' => HotelClock::now($user->hotel)->toDateString()], $user);
+                    $rr = $reservation->rooms()->find($line['reservation_room_id']);
+                    $this->invoices->line($rr ? $roomBill($rr) : $invoice, $line + ['type' => 'late_check_out', 'is_waived' => $waive, 'service_date' => HotelClock::now($user->hotel)->toDateString()], $user);
                 }
-                $invoice = $this->invoices->recalc($invoice);
             }
 
             // Late check-out fee, once.
             $late = empty($data['backfill']) ? $this->lateFee($reservation, $now) : null;
-            if ($late && ! $invoice->items()->where('type', 'late_check_out')->exists()) {
+            if ($late && ! $this->hasLines($reservation, 'late_check_out')) {
                 foreach ($reservation->rooms()->with(['room', 'rates'])->get() as $rr) {
-                    $this->invoices->line($invoice, [
+                    $this->invoices->line($roomBill($rr), [
                         'type' => 'late_check_out',
                         'description' => 'Late check-out · Room '.$rr->room?->number,
                         'unit_price' => $this->fee($late, (string) ($rr->rates->last()?->amount ?? '0')),
@@ -270,7 +272,10 @@ class FrontDesk
                         'service_date' => HotelClock::now($user->hotel)->toDateString(),
                     ], $user);
                 }
-                $invoice = $this->invoices->recalc($invoice);
+            }
+
+            foreach ($reservation->invoices()->where('status', '!=', 'void')->get() as $bill) {
+                $this->invoices->recalc($bill); // the fees above, before the payment is checked against the balance
             }
 
             if (! empty($data['payment']['amount'])) {
@@ -367,7 +372,8 @@ class FrontDesk
             $this->shortenStay($reservation, $invoice, $early, false, now(), $user);
             $this->invoices->recalc($invoice);
             $balance = static::balance($reservation);
-            $fee = Money::sum($invoice->items()->with('taxes')->where('type', 'early_check_out')->get()
+            $fee = Money::sum(InvoiceItem::whereIn('invoice_id', $reservation->invoices()->where('status', '!=', 'void')->pluck('id'))
+                ->with('taxes')->where('type', 'early_check_out')->get()
                 ->map(fn ($i) => Money::add((string) $i->amount, Money::sum($i->taxes->where('is_inclusive', false)->pluck('amount')->map(fn ($v) => (string) $v)))));
         } finally {
             DB::rollBack();
@@ -380,11 +386,13 @@ class FrontDesk
     /** @param  array{from: string, rooms: list<array{rr: ReservationRoom, fee: string, from: string}>}  $early */
     private function shortenStay(Reservation $reservation, Invoice $invoice, array $early, bool $waive, Carbon $now, User $user): void
     {
+        $changed = [];
         foreach ($early['rooms'] as ['rr' => $rr, 'fee' => $fee, 'from' => $from]) {
             $rr->rates()->where('label', 'Night')->where('date', '>=', $from)->delete();
-            $invoice->items()->where('reservation_room_id', $rr->id)->where('type', 'room')->where('service_date', '>=', $from)->get()->each->delete();
+            // From every open bill: after a split, the room's nights are on its own bill.
+            $changed = array_merge($changed, $this->invoices->removeRoomLines($reservation, $rr, 'room', $from));
             if (Money::isPositive($fee)) {
-                $this->invoices->line($invoice, [
+                $this->invoices->line($changed[] = $this->invoices->forRoom($reservation, $rr, $user), [
                     'type' => 'early_check_out',
                     'description' => 'Early check-out · Room '.$rr->room?->number,
                     'unit_price' => $fee,
@@ -396,16 +404,36 @@ class FrontDesk
             $rr->update(['check_out_at' => $now, 'total_amount' => Money::sum($rr->rates()->pluck('amount')->map(fn ($v) => (string) $v))]);
         }
         $reservation->update(['check_out_at' => $now]);
+        $oldDiscount = (string) $reservation->discount_amount;
         $this->reservations->refreshTotals($reservation);
-        // The booking's discount (a percent) follows the shorter stay.
+        // The booking's discount (a percent) follows the shorter stay. After a split it was shared out over
+        // the bills: every share shrinks by the same ratio, and the first takes the rounding cent.
         $reservation->refresh();
-        $booking = $invoice->items()->where('type', 'discount')->whereNull('reservation_room_id')->where('discount_percent', $reservation->discount_percent)->orderBy('id')->first();
-        if ($booking && Money::isPositive((string) $reservation->discount_percent)) {
-            $line = ['description' => $booking->description, 'discount_percent' => (string) $booking->discount_percent, 'service_date' => $booking->service_date?->toDateString()];
-            $booking->delete(); // a new line, so its taxes are worked out again
-            $this->invoices->line($invoice, $line + ['type' => 'discount', 'unit_price' => Money::sub('0', (string) $reservation->discount_amount)], $user);
+        $shares = InvoiceItem::whereIn('invoice_id', $reservation->invoices()->where('status', '!=', 'void')->pluck('id'))
+            ->where('type', 'discount')->whereNull('reservation_room_id')->where('discount_percent', $reservation->discount_percent)->orderBy('id')->get();
+        if ($shares->isNotEmpty() && Money::isPositive((string) $reservation->discount_percent) && Money::isPositive($oldDiscount)) {
+            $target = Money::sub('0', (string) $reservation->discount_amount);
+            $new = $shares->map(fn ($d) => Money::round(bcdiv(bcmul((string) $d->amount, $target, 6), Money::sub('0', $oldDiscount), 6)))->all();
+            $new[0] = Money::sub($target, Money::sum(array_slice($new, 1)));
+            foreach ($shares->values() as $k => $d) {
+                $line = ['description' => $d->description, 'discount_percent' => (string) $d->discount_percent, 'service_date' => $d->service_date?->toDateString()];
+                $bill = $d->invoice;
+                $d->delete(); // a new line, so its taxes are worked out again
+                $this->invoices->line($bill, $line + ['type' => 'discount', 'unit_price' => $new[$k]], $user);
+                $changed[] = $bill;
+            }
+        }
+        foreach (collect($changed)->unique('id') as $bill) {
+            $this->invoices->recalc($bill);
         }
         app(ActivityLogger::class)->log('front.early_check_out', "{$reservation->code}: left early, nights from {$early['from']} taken off the bill", $reservation);
+    }
+
+    /** Does any open bill of the booking already have a line of this type? */
+    private function hasLines(Reservation $reservation, string $type): bool
+    {
+        return Invoice::where('reservation_id', $reservation->id)->where('status', '!=', 'void')
+            ->whereHas('items', fn ($q) => $q->where('type', $type))->exists();
     }
 
     /** Room move (W5): old room → dirty, new room → occupied; nights from today follow the new room type. */
@@ -453,8 +481,8 @@ class FrontDesk
                 if ($typeChanged && $reservation->stay_type === 'nightly') {
                     $this->repriceFromToday($reservation, $rr->fresh(['roomType']), $user);
                 }
-                $invoice = $this->invoices->openFor($reservation, $user);
-                $invoice->items()->where('reservation_room_id', $rr->id)->where('type', 'room')
+                InvoiceItem::whereIn('invoice_id', $reservation->invoices()->where('status', '!=', 'void')->pluck('id'))
+                    ->where('reservation_room_id', $rr->id)->where('type', 'room')
                     ->where('service_date', '>=', HotelClock::now($user->hotel)->toDateString())
                     ->get()->each(fn ($item) => $item->update(['description' => preg_replace('/^Room \S+/', 'Room '.$room->number, $item->description)]));
             }
@@ -499,8 +527,10 @@ class FrontDesk
         }
 
         return DB::transaction(function () use ($reservation, $user, $out, $until) {
-            $invoice = $this->invoices->openFor($reservation, $user);
+            $this->invoices->openFor($reservation, $user);
+            $bills = [];
             foreach ($reservation->rooms()->with(['room', 'roomType'])->lockForUpdate()->get() as $rr) {
+                $invoice = $bills[] = $this->invoices->forRoom($reservation, $rr, $user); // split bills: the room's own
                 if (! $this->availability->roomIsFree($rr->room, $rr->blocked_until, $until, $reservation->id)) {
                     throw ValidationException::withMessages(['check_out' => "Room {$rr->room->number} is booked after this stay. Move the guest to another room first."]);
                 }
@@ -516,7 +546,9 @@ class FrontDesk
             }
             $reservation->update(['check_out_at' => $out]);
             $this->reservations->refreshTotals($reservation);
-            $this->invoices->recalc($invoice);
+            foreach (collect($bills)->unique('id') as $bill) {
+                $this->invoices->recalc($bill);
+            }
 
             return $reservation->fresh();
         });
@@ -676,9 +708,10 @@ class FrontDesk
         if ($today->gte($out)) {
             return;
         }
-        $invoice = $this->invoices->openFor($reservation, $user);
+        $this->invoices->openFor($reservation, $user);
+        $invoice = $this->invoices->forRoom($reservation, $rr, $user); // split bills: the room's own
         $rr->rates()->where('date', '>=', $today->toDateString())->delete();
-        $invoice->items()->where('reservation_room_id', $rr->id)->where('type', 'room')->where('service_date', '>=', $today->toDateString())->get()->each->delete();
+        $changed = $this->invoices->removeRoomLines($reservation, $rr, 'room', $today->toDateString());
 
         $stay = $this->prices->stay($rr->roomType, $today, $out, $reservation->guest?->guest_type_id);
         foreach ($stay['nights'] as $n) {
@@ -690,7 +723,9 @@ class FrontDesk
         }
         $rr->update(['total_amount' => Money::sum($rr->rates()->pluck('amount')->map(fn ($v) => (string) $v))]);
         $this->reservations->refreshTotals($reservation);
-        $this->invoices->recalc($invoice);
+        foreach (collect([...$changed, $invoice])->unique('id') as $bill) {
+            $this->invoices->recalc($bill);
+        }
     }
 
     /** Balance of a reservation's bills (for the board). */

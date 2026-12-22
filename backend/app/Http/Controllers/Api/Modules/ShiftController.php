@@ -69,7 +69,10 @@ class ShiftController extends Controller
             ['date.after' => 'Choose a date in the last year.', 'date.before' => 'Choose a date in the next year.'],
         );
         $shift = $this->find($request, (string) $data['shift_id']);
-        if (! User::where('hotel_id', $request->user()->hotel_id)->where('status', 'active')->whereKey($data['user_id'])->exists()) {
+        $staff = User::where('hotel_id', $request->user()->hotel_id)->where('status', 'active')->whereKey($data['user_id'])
+            // A Branch Manager plans the people of the shift's branch (the roster lists only them); a Hotel Admin anyone.
+            ->when(! $request->user()->isHotelAdmin(), fn ($q) => $q->whereHas('branches', fn ($b) => $b->where('branches.id', $shift->branch_id)));
+        if (! $staff->exists()) {
             throw ValidationException::withMessages(['user_id' => 'Choose a staff member.']);
         }
         $a = ShiftAssignment::updateOrCreate(

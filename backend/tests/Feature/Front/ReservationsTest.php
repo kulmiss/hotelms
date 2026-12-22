@@ -271,6 +271,23 @@ class ReservationsTest extends TestCase
         $this->assertNotNull($second);
     }
 
+    public function test_settings_cannot_change_the_type_of_a_booked_room_or_set_occupied_by_hand(): void
+    {
+        $this->actingAs($this->admin);
+        $room = $this->inHotel(fn () => Room::where('number', '201')->first());
+        $this->postJson('/api/v1/reservations', $this->booking(['rooms' => [['room_type_id' => $this->deluxe->id, 'room_id' => $room->id]]]))->assertCreated();
+        $put = fn (array $change) => $this->putJson("/api/v1/settings/rooms/{$room->id}", $change + ['room_type_id' => $room->room_type_id, 'number' => $room->number, 'floor' => $room->floor, 'status' => $room->status, 'notes' => null]);
+
+        // A booked room keeps its type (the booking counts on it); occupied comes only from check-in and check-out.
+        $put(['room_type_id' => $this->standard->id])->assertJsonValidationErrors('room_type_id');
+        $put(['status' => 'occupied'])->assertJsonValidationErrors('status');
+        $this->inHotel(fn () => $room->update(['status' => 'occupied']));
+        $put(['status' => 'available'])->assertJsonValidationErrors('status');
+        // Other changes are fine.
+        $this->inHotel(fn () => $room->update(['status' => 'available']));
+        $put(['floor' => '3', 'notes' => 'Sea view'])->assertOk()->assertJsonPath('data.floor', '3');
+    }
+
     public function test_no_show_only_after_check_in_time(): void
     {
         $this->actingAs($this->admin);

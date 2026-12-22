@@ -16,7 +16,7 @@
 | `components/billing`, `payments`, `guests`, `print`, `support` | Pieces shared by several screens (add charge, payment proof, ID photo, print header, support chat) |
 | `pages/<area>/` | Screens: `desk/` (room board, walk-in, front desk mode), `reservations/`, `guests/`, `billing/`, `modules/` (cashier, housekeeping, shifts, attendance), `reports/`, `settings/`, `setup/`, `team/`, `admin/` (Super Admin), `help/`, `security/`, `approvals/`, `subscription/` |
 | `lib/` | Data hooks and helpers per area (below) |
-| `i18n/` | `index.ts`; `locales/en.json` (all screen text), `locales/en.guide.json` (staff guides) |
+| `i18n/` | `index.ts` (`setLanguage`, Amharic loaded on demand; `loadGuide()`: the staff guides are downloaded only when Help opens); `locales/en.json` (all screen text), `locales/en.guide.json` (staff guides), `am.json` / `am.guide.json` (Amharic, same keys) |
 | `index.css` | Tailwind v4 theme in the **shadcn-admin** look (slate OKLCH tokens, radius 0.625rem; our token names map to shadcn's – see the comment at the top), `.panel` (= shadcn card), touch sizes, focus ring, print rules. Template notice: `THIRD_PARTY_NOTICES`; plan: `MIGRATION_PLAN.md` |
 | `test/` | Vitest + Testing Library; `mockApi.ts` (fake API + `makeMe`), `renderApp.tsx` |
 
@@ -66,7 +66,7 @@
 | `lib/roomFilter.ts` | Room board filters and sort (pure functions, tested) |
 | `lib/guides.ts` | Staff guide topics and who sees them |
 | `lib/settingsSearch.ts` | Settings search (command menu and the settings page) |
-| `lib/offline.ts` | Read-only offline copy for reception |
+| `lib/offline.ts` | Read-only offline copy for reception. A new sign-in clears it and all cached screens (`useLogin`), so the next person on a shared device never sees the last person's data |
 | `lib/brand.tsx` | Platform name, logo, colour from `/api/v1/branding` |
 | `lib/theme.tsx` | Light / dark |
 | `lib/cn.ts` | `cn()` = `clsx` + `tailwind-merge` (a later class wins over an earlier one of the same kind) |
@@ -100,10 +100,14 @@ with a message and forms keep what was typed. The copy belongs to the signed-in 
 
 1. Add the page in `pages/<area>/`, the import in `app/prefetch.ts`, the route in `app/router.tsx`, the menu item (if any) in `app/navigation.ts` with its `permission`.
 2. Data: a hook in `lib/<area>.ts`.
-3. Text: keys in `i18n/locales/en.json` (check there is no duplicate key – a test does not catch it).
+3. Text: keys in `i18n/locales/en.json` (check there is no duplicate key – a test does not catch it), and the same key in `am.json` (Amharic; `amharic.test.tsx` fails when it is missing).
 4. UI: kit components and colour tokens only; `min-h-touch` targets; light and dark.
 5. A test in `test/` for any rule on the screen.
 6. If staff use it: a topic in the staff guide (`lib/guides.ts` + `en.guide.json`).
+7. Accessibility (axe must find nothing): one `<h1>` per page (`PageHeader`, or `sr-only` on a notice-only page); print pages are a `<main>`;
+   a button's spoken name starts with the words on it (no `aria-label` that drops them); a buttons-only table column gets an
+   `sr-only` "Actions" heading (`DataTable` does it); a link inside a sentence is underlined; no `opacity-*` on coloured text;
+   tabs: put the content in `<TabPanel>` (only then the tab points at it); two-column grids start with `grid-cols-1`.
 
 ## Commands
 

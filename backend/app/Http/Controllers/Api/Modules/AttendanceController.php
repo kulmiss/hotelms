@@ -70,6 +70,11 @@ class AttendanceController extends Controller
         $me = $request->user();
         $staff = User::where('hotel_id', $me->hotel_id)->findOrFail($userId);
         abort_unless($staff->id === $me->id || $me->hasPermission('staff.manage'), 403, 'You may not do this.');
+        if ($staff->id !== $me->id && ! $me->isHotelAdmin()) {
+            // Only people of your own branches, never a Hotel Admin (a PIN set by someone else works on the kiosk only, decision 51).
+            abort_if($staff->isHotelAdmin(), 403, 'Only a Hotel Admin can set the PIN of a Hotel Admin.');
+            abort_unless($this->worksWithMe($me, $staff), 404);
+        }
         $this->attendance->setPin($staff, $data['pin'], $me);
 
         return response()->json(['message' => 'PIN saved.']);
@@ -87,7 +92,25 @@ class AttendanceController extends Controller
             'branch_id' => ['nullable', 'integer'],
         ]);
 
-        return response()->json(['data' => $this->row($this->attendance->manual($data, $request->user()), $request)], 201);
+        $me = $request->user();
+        if (! $me->isHotelAdmin()) {
+            // A Branch Manager records attendance of their own branches' staff, in their own branches.
+            $staff = User::where('hotel_id', $me->hotel_id)->find($data['user_id']);
+            if (! $staff || ! $this->worksWithMe($me, $staff)) {
+                throw ValidationException::withMessages(['user_id' => 'Choose a staff member of your branches.']);
+            }
+            if (! empty($data['branch_id']) && ! $me->accessibleBranches()->contains('id', (int) $data['branch_id'])) {
+                throw ValidationException::withMessages(['branch_id' => 'Choose one of your branches.']);
+            }
+        }
+
+        return response()->json(['data' => $this->row($this->attendance->manual($data, $me), $request)], 201);
+    }
+
+    /** Does $staff work in one of $me's branches? */
+    private function worksWithMe(User $me, User $staff): bool
+    {
+        return $staff->branches()->whereIn('branches.id', $me->accessibleBranches()->pluck('id'))->exists();
     }
 
     /** Rows plus a summary per person (days present, late, absent, hours). */
