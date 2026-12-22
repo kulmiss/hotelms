@@ -690,8 +690,10 @@ class FrontDesk
         $guestTypeId = $reservation->guest?->guest_type_id;
         if ($reservation->stay_type === 'nightly') {
             $stay = $this->prices->stay($rr->roomType, HotelClock::local($rr->check_out_at, $hotel)->startOfDay(), HotelClock::local($newOut, $hotel)->startOfDay(), $guestTypeId);
+            $lines = array_map(fn ($n) => ['date' => $n['date'], 'label' => 'Night', 'amount' => $n['amount'], 'rate_rule_id' => $n['rule']['id'] ?? null, 'rule_name' => $n['rule']['name'] ?? null], $stay['nights']);
 
-            return array_map(fn ($n) => ['date' => $n['date'], 'label' => 'Night', 'amount' => $n['amount'], 'rate_rule_id' => $n['rule']['id'] ?? null, 'rule_name' => $n['rule']['name'] ?? null], $stay['nights']);
+            // A price set by hand is one price per night for the room's whole stay (decision 105): extra nights too.
+            return $rr->price_override !== null ? $this->quote->overridden($lines, (string) $rr->price_override)['lines'] : $lines;
         }
         $hours = (int) ceil($rr->check_out_at->diffInMinutes($newOut) / 60);
         $unit = (string) ($rr->roomType->hourly_price ?? $rr->roomType->day_use_price ?? '0');

@@ -178,6 +178,24 @@ class SmartPricingTest extends TestCase
         $this->actingAs($this->clerk)->putJson("/api/v1/reservations/{$id}", array_replace_recursive($body, ['rooms' => [['price_override' => '1000']]]))->assertJsonValidationErrors('rooms.0.price_override');
     }
 
+    public function test_staying_longer_keeps_the_price_set_by_hand(): void
+    {
+        $body = ['branch_id' => $this->branch->id, 'stay_type' => 'nightly', 'check_in' => '2026-11-14', 'check_out' => '2026-11-15', 'guest_id' => $this->guest->id,
+            'rooms' => [['room_type_id' => $this->type->id, 'price_override' => '1500']], 'price_override_reason' => 'Regular guest'];
+        $id = $this->actingAs($this->manager)->postJson('/api/v1/reservations', $body)->assertCreated()->json('data.id');
+        $cash = $this->inHotel(fn () => \App\Models\PaymentMethod::where('type', '!=', 'cash')->value('id'));
+        $this->postJson("/api/v1/reservations/{$id}/payments", ['type' => 'deposit', 'payment_method_id' => $cash, 'amount' => $this->getJson("/api/v1/reservations/{$id}")->json('data.deposit_required')])->assertSuccessful();
+        $rr = $this->getJson("/api/v1/reservations/{$id}")->json('data.rooms.0.id');
+        $room = $this->inHotel(fn () => Room::where('number', '101')->value('id'));
+        $this->postJson("/api/v1/reservations/{$id}/check-in", ['rooms' => [['id' => $rr, 'room_id' => $room]]])->assertOk();
+
+        // Staff without the permission add a night: it keeps the hand price, not the normal 2000.
+        $this->actingAs($this->clerk)->postJson("/api/v1/reservations/{$id}/extend", ['check_out' => '2026-11-16'])->assertOk();
+        $room = $this->getJson("/api/v1/reservations/{$id}")->json('data.rooms.0');
+        $this->assertSame(['1500.00', '1500.00'], array_column($room['lines'], 'amount'));
+        $this->assertSame('3000.00', $room['total']);
+    }
+
     public function test_free_plan_has_weekend_season_and_holiday_prices_only(): void
     {
         $this->hotel->update(['plan_id' => Plan::where('code', 'free')->value('id')]);
