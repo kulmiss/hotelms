@@ -108,6 +108,10 @@ with a message and forms keep what was typed. The copy belongs to the signed-in 
    a button's spoken name starts with the words on it (no `aria-label` that drops them); a buttons-only table column gets an
    `sr-only` "Actions" heading (`DataTable` does it); a link inside a sentence is underlined; no `opacity-*` on coloured text;
    tabs: put the content in `<TabPanel>` (only then the tab points at it); two-column grids start with `grid-cols-1`.
+   A table goes in `<Card className="overflow-x-auto p-0">` (it scrolls inside the card on phones; the card becomes
+   keyboard-focusable while it is too wide). A button stays a button: put `role="listitem"` on a wrapper, never on the button.
+   Text on the accent at 70% uses `text-on-accent-mid` (set from the brand colour, `lib/color.ts`). Test screens in light and
+   dark, and open each report (`?report=…`), not only the first.
 
 ## Commands
 

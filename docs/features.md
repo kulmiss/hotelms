@@ -91,6 +91,7 @@ Tests: `ModulesTest`, `AutomationsTest`, `hkDuplicateTask.test.tsx`.
 - Two-step sign-in (app or email), recovery codes, required for admins (switch); screen lock + PIN switch on shared devices;
   device list, new-device alerts, approved devices only (W7). `Security/*`, `AuthController`. Tests: `Auth/SecurityTest`.
 - Rate limits on sign-in, codes and PINs (`AppServiceProvider`, `AuthController`).
+- Signing in from a web address that is not in `SANCTUM_STATEFUL_DOMAINS` (e.g. `www.` when only the plain name is listed) gives a clear message instead of a server error (`AuthController::assertSignInAddress`).
 - PINs: a PIN set by someone else (manager, `attendance_pin_set_by`) works on the attendance kiosk but never for PIN switch (taking over a shared device). "PIN already used" answers are limited to 3 per person per day, so other people's PINs cannot be found by trying (`Attendance::setPin`, `ownPin`). Housekeeping tasks go only to active people with `housekeeping.own_tasks`; roster only active staff, within a year. A Branch Manager (not Hotel Admin) sets PINs, records attendance, gives housekeeping tasks and puts on the roster **only staff of their own branches**, never a Hotel Admin; calendar-sync clash alerts go only to staff of that branch.
 - Activity log for every important action (`ActivityLogger`, `LogsActivity`), in plain words ("Bill line removed: …", "Booking changed: …"; labels in `LogsActivity::ACTIVITY_LABELS`, never class names).
 
