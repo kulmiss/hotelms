@@ -39,13 +39,15 @@ export function BranchSwitcher() {
   // No branches (Super Admin): the brand, as a link home (like a logo; also keeps it reachable for screen readers).
   if (branches.length === 0) {
     return (
-      <SidebarMenu>
-        <SidebarMenuItem>
-          <SidebarMenuButton size="lg" asChild>
-            <Link to={me.data?.user.is_super_admin && !me.data.hotel ? '/admin' : '/'}>{title}</Link>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
-      </SidebarMenu>
+      <nav aria-label={brand.name}>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton size="lg" asChild>
+              <Link to={me.data?.user.is_super_admin && !me.data.hotel ? '/admin' : '/'}>{title}</Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </nav>
     )
   }
 

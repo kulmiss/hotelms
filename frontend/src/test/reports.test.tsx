@@ -34,7 +34,11 @@ describe('dashboard and reports', () => {
     expect(await screen.findByText('33.3%')).toBeInTheDocument()
     expect(screen.getByText('33.2%')).toBeInTheDocument() // up from 25%
     expect(screen.getByRole('link', { name: 'Excel' })).toHaveAttribute('href', expect.stringContaining('format=xlsx'))
-    await userEvent.click(screen.getByRole('listitem', { name: /12 Nov 2026/ }))
+    const bar = screen.getByRole('button', { name: /12 Nov 2026/ })
+    expect(bar.closest('[role="listitem"]')).not.toBeNull()
+    expect(bar).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(bar)
+    expect(bar).toHaveAttribute('aria-pressed', 'true')
     expect(await screen.findByText(/BL-26-00001/)).toBeInTheDocument()
     await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes('metric=room_nights'))).toBe(true))
   })
