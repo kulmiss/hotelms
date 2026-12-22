@@ -240,6 +240,39 @@ class ModulesTest extends TestCase
         $this->actingAs($this->receptionist)->postJson('/api/v1/attendance/manual', ['user_id' => $this->receptionist->id, 'date' => '2026-11-11'])->assertForbidden();
     }
 
+    public function test_a_branch_manager_sets_pins_and_attendance_only_for_staff_of_their_branches(): void
+    {
+        $piassa = Branch::factory()->for($this->hotel)->create(['name' => 'Piassa']);
+        $other = User::factory()->withRole($this->hotel, 'receptionist')->create();
+        $other->branches()->attach($piassa->id);
+        $this->actingAs($this->manager);
+
+        // Someone of another branch, or the Hotel Admin: not theirs to change.
+        $this->postJson("/api/v1/attendance/pin/{$other->id}", ['pin' => '4825'])->assertNotFound();
+        $this->postJson("/api/v1/attendance/pin/{$this->admin->id}", ['pin' => '4826'])->assertForbidden();
+        $this->assertNull($other->fresh()->attendance_pin);
+        $this->postJson('/api/v1/attendance/manual', ['user_id' => $other->id, 'date' => '2026-11-11', 'status' => 'present'])->assertJsonValidationErrors('user_id');
+        $this->postJson('/api/v1/attendance/manual', ['user_id' => $this->receptionist->id, 'date' => '2026-11-11', 'status' => 'present', 'branch_id' => $piassa->id])
+            ->assertJsonValidationErrors('branch_id');
+
+        // Their own staff: fine. The Hotel Admin may do it for everyone.
+        $this->postJson("/api/v1/attendance/pin/{$this->receptionist->id}", ['pin' => '4827'])->assertOk();
+        $this->postJson('/api/v1/attendance/manual', ['user_id' => $this->receptionist->id, 'date' => '2026-11-11', 'status' => 'present'])->assertCreated();
+        $this->actingAs($this->admin)->postJson("/api/v1/attendance/pin/{$other->id}", ['pin' => '4828'])->assertOk();
+        $this->postJson('/api/v1/attendance/manual', ['user_id' => $other->id, 'date' => '2026-11-11', 'status' => 'present', 'branch_id' => $piassa->id])->assertCreated();
+
+        // Housekeeping: a Bole manager neither sees nor gives tasks to Piassa's housekeepers.
+        $theirs = User::factory()->withRole($this->hotel, 'housekeeping')->create();
+        $theirs->branches()->attach($piassa->id);
+        $room = $this->inHotel(fn () => Room::where('branch_id', $this->branch->id)->value('id'));
+        $this->actingAs($this->manager);
+        $names = collect($this->getJson('/api/v1/housekeeping/staff')->assertOk()->json('data'))->pluck('id')->all();
+        $this->assertContains($this->housekeeper->id, $names);
+        $this->assertNotContains($theirs->id, $names);
+        $this->postJson('/api/v1/housekeeping/tasks', ['room_id' => $room, 'type' => 'inspection', 'priority' => 'normal', 'assigned_to' => $theirs->id])->assertJsonValidationErrors('assigned_to');
+        $this->postJson('/api/v1/housekeeping/tasks', ['room_id' => $room, 'type' => 'inspection', 'priority' => 'normal', 'assigned_to' => $this->housekeeper->id])->assertCreated();
+    }
+
     public function test_module_screens_are_closed_when_switched_off(): void
     {
         $this->inHotel(fn () => HotelModule::query()->update(['is_enabled' => false]));

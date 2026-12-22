@@ -109,7 +109,9 @@ class IcalSync
     /** @param list<array{starts_on: string, ends_on: string, text: string}> $conflicts */
     private function tell(Hotel $hotel, IcalFeed $feed, array $conflicts): void
     {
-        $staff = User::where('hotel_id', $hotel->id)->where('status', 'active')->get()->filter(fn (User $u) => $u->hasPermission('reservations.edit'));
+        // Staff of the link's branch (Hotel Admins see every branch).
+        $staff = User::where('hotel_id', $hotel->id)->where('status', 'active')->get()
+            ->filter(fn (User $u) => $u->hasPermission('reservations.edit') && $u->accessibleBranches()->contains('id', $feed->branch_id));
         $first = $conflicts[0];
         app(Automations::class)->tell($hotel, 'ical_conflict', $staff, "Calendar clash: {$feed->name}",
             "{$first['starts_on']} – {$first['ends_on']}: {$first['text']}".(count($conflicts) > 1 ? ' (+'.(count($conflicts) - 1).' more)' : '').'. Nothing was cancelled.', '/settings/calendar-sync');
