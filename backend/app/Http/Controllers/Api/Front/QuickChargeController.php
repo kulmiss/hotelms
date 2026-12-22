@@ -73,7 +73,7 @@ class QuickChargeController extends Controller
             throw ValidationException::withMessages(['unit_price' => 'Type the amount.']);
         }
 
-        $item = DB::transaction(function () use ($room, $type, $data, $price, $request) {
+        $item = DB::transaction(function () use ($room, $type, $data, $request) {
             $stay = ReservationRoom::with('reservation')->where('room_id', $room->id)->where('status', 'checked_in')->lockForUpdate()->first();
             if (! $stay || $stay->reservation?->status !== 'checked_in') {
                 throw ValidationException::withMessages(['room' => "Nobody is staying in room {$room->number} now."]);
@@ -83,7 +83,8 @@ class QuickChargeController extends Controller
                 ?? $this->invoices->openFor($stay->reservation, $request->user());
             $this->invoices->addCharge($invoice, [
                 'type' => 'extra', 'charge_type_id' => $type?->id, 'description' => $data['description'] ?? null,
-                'quantity' => (string) ($data['quantity'] ?? 1), 'unit_price' => (string) $price, 'reservation_room_id' => $stay->id,
+                // A typed amount is in the bill's currency; a type's own price is converted to it.
+                'quantity' => (string) ($data['quantity'] ?? 1), 'unit_price' => $data['unit_price'] ?? null, 'reservation_room_id' => $stay->id,
             ], $request->user());
 
             return InvoiceItem::where('invoice_id', $invoice->id)->where('created_by', $request->user()->id)->latest('id')->firstOrFail();

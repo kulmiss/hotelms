@@ -323,6 +323,25 @@ describe('billing', () => {
     })
   })
 
+  it('fills in the price of a charge type priced in another currency converted to the bill', async () => {
+    const fetchMock = mockApi({
+      'GET /me': { body: me() },
+      'GET /invoices/4': { body: { data: invoice } },
+      'GET /charge-types': { body: { data: [{ id: 8, name: 'Airport taxi', default_price: '20.00', currency: 'USD', bill_price: '3100.00', bill_currency: 'ETB' }] } },
+      'POST /invoices/4/items': { status: 201, body: { data: invoice } },
+    })
+    renderApp('/billing/4')
+    await userEvent.click(await screen.findByRole('button', { name: 'Add charge' }))
+    await userEvent.selectOptions(screen.getByLabelText('Charge'), 'Airport taxi')
+    expect(screen.getByLabelText('Price each')).toHaveValue('3100')
+    const buttons = screen.getAllByRole('button', { name: 'Add charge' })
+    await userEvent.click(buttons[buttons.length - 1])
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/invoices/4/items'))
+      expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ charge_type_id: 8, unit_price: '3100' })
+    })
+  })
+
   it('prints an invoice with the hotel TIN', async () => {
     mockApi({ 'GET /me': { body: me() }, 'GET /invoices/4': { body: { data: invoice } } })
     renderApp('/billing/4/print')

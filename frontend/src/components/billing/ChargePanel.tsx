@@ -30,7 +30,9 @@ export function ChargePanel({ invoiceId, onClose }: { invoiceId: number; onClose
           const id = e.target.value ? Number(e.target.value) : null
           setTypeId(id)
           const ct = types.data?.data.find((x) => x.id === id)
-          if (ct?.default_price) setPrice(String(Number(ct.default_price)))
+          // The price in the bill's currency (a type priced in USD comes converted); empty = type it.
+          const p = ct ? (ct.bill_price === undefined ? ct.default_price : ct.bill_price) : null
+          if (ct) setPrice(p ? String(Number(p)) : '')
         }}
       >
         <option value="">{t('billing.other')}</option>

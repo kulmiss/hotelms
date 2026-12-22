@@ -922,6 +922,29 @@ class FrontDeskTest extends TestCase
         $this->assertContains('102', $free('stay_type=nightly&check_out=2026-11-16'));
     }
 
+    public function test_a_charge_type_priced_in_dollars_goes_on_the_bill_in_birr(): void
+    {
+        $taxi = $this->inHotel(fn () => ChargeType::create(['name' => 'Airport taxi', 'default_price' => '20', 'currency' => 'USD', 'is_active' => true, 'is_quick' => true, 'sort_order' => 1])->id);
+        $this->at('2026-11-12 16:00');
+        $id = $this->openStay(); // room 101
+        $room = $this->rooms['101'];
+
+        // No USD rate yet: a clear message, and the form gets no price to fill in.
+        $this->postJson("/api/v1/front-desk/rooms/$room/charges", ['charge_type_id' => $taxi])->assertJsonValidationErrors('currency');
+        $this->assertNull(collect($this->getJson('/api/v1/charge-types')->json('data'))->firstWhere('id', $taxi)['bill_price']);
+
+        $this->actingAs($this->admin)->postJson('/api/v1/settings/currencies', ['code' => 'USD', 'symbol' => '$'])->assertCreated();
+        $this->postJson('/api/v1/settings/exchange-rates', ['from_currency' => 'USD', 'rate' => '155'])->assertCreated();
+        $type = collect($this->getJson('/api/v1/charge-types')->json('data'))->firstWhere('id', $taxi);
+        $this->assertSame(['20.00', 'USD', '3100.00', 'ETB'], [$type['default_price'], $type['currency'], $type['bill_price'], $type['bill_currency']]);
+
+        // Quick button: 20 USD = 3100 ETB, not 20 ETB. (The bill's "Add charge" form fills in bill_price.)
+        $this->postJson("/api/v1/front-desk/rooms/$room/charges", ['charge_type_id' => $taxi])->assertCreated()->assertJsonPath('data.amount', '3100.00');
+        // A price typed by hand is in the bill's currency, as before.
+        $this->postJson("/api/v1/front-desk/rooms/$room/charges", ['charge_type_id' => $taxi, 'unit_price' => '2500'])->assertCreated()->assertJsonPath('data.amount', '2500.00');
+        $this->assertSame('7600.00', $this->invoice($id)['subtotal']); // 2000 + 3100 + 2500
+    }
+
     public function test_quick_check_in_with_name_and_phone_and_a_reminder_for_the_rest(): void
     {
         $this->at('2026-11-12 16:00');

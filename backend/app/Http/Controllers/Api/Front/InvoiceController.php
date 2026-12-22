@@ -60,9 +60,21 @@ class InvoiceController extends Controller
         return response()->json(['data' => InvoicePresenter::detail($this->find($request, $id), $request->user()->hotel)]);
     }
 
-    public function chargeTypes(): JsonResponse
+    public function chargeTypes(Request $request, InvoiceService $invoices): JsonResponse
     {
-        return response()->json(['data' => ChargeType::where('is_active', true)->orderBy('name')->get(['id', 'name', 'default_price', 'currency'])]);
+        // bill_price: the price in the hotel's currency (bills are in it); null when no price or no rate yet.
+        $currency = (string) ($request->user()->hotel->default_currency ?? 'ETB');
+
+        return response()->json(['data' => ChargeType::where('is_active', true)->orderBy('name')->get(['id', 'name', 'default_price', 'currency'])
+            ->map(function (ChargeType $c) use ($invoices, $currency) {
+                try {
+                    $billPrice = $invoices->chargeTypePrice($c, $currency);
+                } catch (ValidationException) {
+                    $billPrice = null;
+                }
+
+                return $c->toArray() + ['bill_price' => $billPrice, 'bill_currency' => $currency];
+            })]);
     }
 
     public function addCharge(Request $request, string $id): JsonResponse

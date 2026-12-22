@@ -176,13 +176,29 @@ class InvoiceService
             'type' => 'extra',
             'description' => ($data['description'] ?? '') ?: ($chargeType?->name ?? 'Extra'),
             'quantity' => (string) ($data['quantity'] ?? '1'),
-            'unit_price' => (string) ($data['unit_price'] ?? $chargeType?->default_price ?? '0'),
+            'unit_price' => (string) ($data['unit_price'] ?? ($chargeType ? $this->chargeTypePrice($chargeType, (string) $invoice->currency) : null) ?? '0'),
             'charge_type_id' => $chargeType?->id,
             'reservation_room_id' => $data['reservation_room_id'] ?? null,
             'service_date' => $data['service_date'] ?? HotelClock::now($invoice->hotel)->toDateString(),
         ], $user);
 
         return $this->recalc($invoice);
+    }
+
+    /**
+     * A charge type's price in the bill's currency (a type priced in USD is converted with today's rate).
+     * Null when the type has no price ("type the amount").
+     */
+    public function chargeTypePrice(ChargeType $type, string $currency): ?string
+    {
+        if ($type->default_price === null) {
+            return null;
+        }
+        $currency = strtoupper($currency);
+
+        return $type->currency === null || strtoupper((string) $type->currency) === $currency
+            ? Money::round((string) $type->default_price)
+            : Money::mul((string) $type->default_price, app(CurrencyConverter::class)->rate(strtoupper((string) $type->currency), $currency));
     }
 
     /** Remove a line added by mistake (not room nights; those follow the stay). */
